@@ -8,6 +8,11 @@ const router = Router();
 
 router.get('/gym-info', PublicController.getGymInfo);
 router.get('/payment-methods', PublicController.getPaymentMethods);
-router.post('/join', publicJoinRateLimiter, validate({ body: publicJoinSchema }), PublicController.join);
+router.post(
+  '/join',
+  publicJoinRateLimiter,
+  validate({ body: publicJoinSchema }),
+  PublicController.join
+);
 
 export const publicRoutes = router;

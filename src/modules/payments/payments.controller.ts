@@ -43,11 +43,11 @@ export class PaymentsController {
   });
 
   static confirm = asyncHandler(async (req: Request, res: Response) => {
-    const payment = await PaymentsService.confirm(String(req.params.id), req.user!, {
+    const result = await PaymentsService.confirm(String(req.params.id), req.user!, {
       ipAddress: req.ip ?? null,
       userAgent: req.header('user-agent') ?? null,
     });
-    return ApiResponse.success(res, { payment }, 'Payment confirmed and membership activated');
+    return ApiResponse.success(res, result, 'Payment confirmed and membership activated');
   });
 
   static reject = asyncHandler(async (req: Request, res: Response) => {

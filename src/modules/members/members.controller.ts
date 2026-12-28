@@ -54,4 +54,24 @@ export class MembersController {
     });
     return ApiResponse.success(res, { member }, 'Member archived');
   });
+
+  static portalAccess = asyncHandler(async (req: Request, res: Response) => {
+    const credentials = await MembersService.provisionPortalAccess(
+      String(req.params.id),
+      req.user!,
+      {
+        ipAddress: req.ip ?? null,
+        userAgent: req.header('user-agent') ?? null,
+      }
+    );
+    return ApiResponse.success(res, credentials, 'Member portal credentials generated');
+  });
+
+  static regenerateQr = asyncHandler(async (req: Request, res: Response) => {
+    const data = await MembersService.regenerateQrToken(String(req.params.id), req.user!, {
+      ipAddress: req.ip ?? null,
+      userAgent: req.header('user-agent') ?? null,
+    });
+    return ApiResponse.success(res, data, 'QR pass regenerated');
+  });
 }

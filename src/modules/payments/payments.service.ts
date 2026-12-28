@@ -11,6 +11,7 @@ import {
 import { prisma } from '../../config/database';
 import { AppError } from '../../utils/AppError';
 import { generateReceiptNumber } from '../../utils/codes';
+import { generateTemporaryPassword, hashPassword } from '../../utils/password';
 import { normalizeBdPhone, normalizeTrxId } from '../../utils/phone';
 import { AuditService } from '../audit/audit.service';
 import type { ManualPaymentInput } from './payments.schema';
@@ -255,11 +256,22 @@ export class PaymentsService {
   ) {
     const receiptNumber = generateReceiptNumber();
     const verifiedAt = new Date();
+    const tempPassword = generateTemporaryPassword();
+    const tempPasswordHash = await hashPassword(tempPassword);
 
-    const updated = await prisma.$transaction(async (tx) => {
+    const { updated, portalCredentials } = await prisma.$transaction(async (tx) => {
       const existing = await tx.payment.findUnique({
         where: { id },
         include: {
+          member: {
+            select: {
+              id: true,
+              userId: true,
+              fullName: true,
+              email: true,
+              phone: true,
+            },
+          },
           membership: {
             select: {
               id: true,
@@ -321,15 +333,52 @@ export class PaymentsService {
         });
       }
 
+      // Option 1: Auto-provision Member Portal login on first confirmation.
+      let provisionedCredentials: { email: string; temporaryPassword: string } | null = null;
+      let linkedUserId = existing.member.userId;
+
+      if (!linkedUserId) {
+        const existingUser = await tx.user.findUnique({
+          where: { email: existing.member.email },
+          select: { id: true },
+        });
+
+        if (existingUser) {
+          linkedUserId = existingUser.id;
+        } else {
+          const createdUser = await tx.user.create({
+            data: {
+              fullName: existing.member.fullName,
+              email: existing.member.email,
+              phone: existing.member.phone,
+              passwordHash: tempPasswordHash,
+              role: UserRole.MEMBER,
+              isActive: true,
+            },
+            select: { id: true, email: true },
+          });
+          linkedUserId = createdUser.id;
+          provisionedCredentials = {
+            email: createdUser.email,
+            temporaryPassword: tempPassword,
+          };
+        }
+      }
+
       await tx.member.update({
         where: { id: existing.memberId },
-        data: { status: MemberStatus.ACTIVE },
+        data: {
+          status: MemberStatus.ACTIVE,
+          userId: linkedUserId,
+        },
       });
 
-      return tx.payment.findUniqueOrThrow({
+      const refreshed = await tx.payment.findUniqueOrThrow({
         where: { id },
         include: paymentInclude,
       });
+
+      return { updated: refreshed, portalCredentials: provisionedCredentials };
     });
 
     await AuditService.record({
@@ -344,12 +393,16 @@ export class PaymentsService {
         method: updated.paymentMethod,
         trxId: updated.trxId,
         receiptNumber: updated.receiptNumber,
+        portalAccountCreated: Boolean(portalCredentials),
       },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
     });
 
-    return serializePayment(updated);
+    return {
+      payment: serializePayment(updated),
+      portalCredentials,
+    };
   }
 
   /**

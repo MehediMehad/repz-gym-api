@@ -2,6 +2,7 @@ import { MemberStatus, MembershipStatus, Prisma, UserRole } from '@prisma/client
 import { prisma } from '../../config/database';
 import { AppError } from '../../utils/AppError';
 import { generateMemberCode, generateQrToken } from '../../utils/codes';
+import { generateTemporaryPassword, hashPassword } from '../../utils/password';
 import { AuditService } from '../audit/audit.service';
 import type { CreateMemberInput, UpdateMemberInput } from './members.schema';
 
@@ -147,6 +148,7 @@ export class MembersService {
 
     return {
       id: member.id,
+      userId: member.userId,
       memberCode: member.memberCode,
       qrToken: member.qrToken,
       fullName: member.fullName,
@@ -307,5 +309,103 @@ export class MembersService {
     });
 
     return member;
+  }
+
+  static async provisionPortalAccess(
+    id: string,
+    actor: { id: string; role: UserRole },
+    meta: { ipAddress?: string | null; userAgent?: string | null }
+  ) {
+    const member = await prisma.member.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        userId: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        memberCode: true,
+      },
+    });
+
+    if (!member) {
+      throw AppError.notFound('Member not found.');
+    }
+
+    const tempPassword = generateTemporaryPassword();
+    const passwordHash = await hashPassword(tempPassword);
+
+    await prisma.$transaction(async (tx) => {
+      if (member.userId) {
+        await tx.user.update({
+          where: { id: member.userId },
+          data: { passwordHash, isActive: true, failedLoginAttempts: 0, lockedUntil: null },
+        });
+        await tx.refreshSession.updateMany({
+          where: { userId: member.userId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      } else {
+        const user = await tx.user.create({
+          data: {
+            fullName: member.fullName,
+            email: member.email,
+            phone: member.phone,
+            passwordHash,
+            role: UserRole.MEMBER,
+            isActive: true,
+          },
+          select: { id: true },
+        });
+
+        await tx.member.update({
+          where: { id: member.id },
+          data: { userId: user.id },
+        });
+      }
+    });
+
+    await AuditService.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: member.userId ? 'MEMBER_PORTAL_PASSWORD_RESET' : 'MEMBER_PORTAL_CREATED',
+      entityType: 'Member',
+      entityId: member.id,
+      metadata: { memberCode: member.memberCode },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    return {
+      email: member.email,
+      temporaryPassword: tempPassword,
+      isReset: Boolean(member.userId),
+    };
+  }
+
+  static async regenerateQrToken(
+    id: string,
+    actor: { id: string; role: UserRole },
+    meta: { ipAddress?: string | null; userAgent?: string | null }
+  ) {
+    const newToken = generateQrToken();
+    const updated = await prisma.member.update({
+      where: { id },
+      data: { qrToken: newToken },
+      select: { id: true, memberCode: true, qrToken: true },
+    });
+
+    await AuditService.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'MEMBER_QR_REGENERATED',
+      entityType: 'Member',
+      entityId: updated.id,
+      metadata: { memberCode: updated.memberCode },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    return updated;
   }
 }

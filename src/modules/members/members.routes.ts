@@ -35,5 +35,17 @@ router.patch(
   validate({ params: memberIdParamSchema }),
   MembersController.archive
 );
+router.post(
+  '/:id/portal-access',
+  authorize(UserRole.OWNER),
+  validate({ params: memberIdParamSchema }),
+  MembersController.portalAccess
+);
+router.post(
+  '/:id/regenerate-qr',
+  authorize(UserRole.OWNER),
+  validate({ params: memberIdParamSchema }),
+  MembersController.regenerateQr
+);
 
 export const membersRoutes = router;
