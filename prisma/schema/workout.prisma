@@ -1,0 +1,43 @@
+/// Reusable workout plan template (exercises, sets, reps, rest structured in days JSON).
+model WorkoutPlan {
+  id                 String   @id @default(cuid())
+  title              String
+  goal               String?
+  difficulty         String?
+  description        String?
+  days               Json
+  createdByTrainerId String?
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  createdByTrainer Trainer?            @relation(fields: [createdByTrainerId], references: [id], onDelete: SetNull)
+  assignments      MemberWorkoutPlan[]
+
+  @@index([createdByTrainerId])
+  @@index([isActive])
+  @@map("workout_plans")
+}
+
+/// Assignment of a workout plan to a member with progress notes.
+model MemberWorkoutPlan {
+  id                  String    @id @default(cuid())
+  memberId            String
+  workoutPlanId       String
+  assignedByTrainerId String?
+  notes               String?
+  startDate           DateTime  @default(now())
+  endDate             DateTime?
+  isActive            Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  member            Member      @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  workoutPlan       WorkoutPlan @relation(fields: [workoutPlanId], references: [id], onDelete: Restrict)
+  assignedByTrainer Trainer?    @relation(fields: [assignedByTrainerId], references: [id], onDelete: SetNull)
+
+  @@index([memberId, isActive])
+  @@index([workoutPlanId])
+  @@index([assignedByTrainerId])
+  @@map("member_workout_plans")
+}

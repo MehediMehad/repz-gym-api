@@ -1,0 +1,84 @@
+/// Singleton configuration record for Repz Gym (single-gym system).
+model GymSettings {
+  id           String   @id @default(cuid())
+  singletonKey String   @unique @default("DEFAULT")
+  name         String
+  tagline      String?
+  description  String?
+  phone        String?
+  whatsapp     String?
+  email        String?
+  address      String?
+  mapUrl       String?
+  logoUrl      String?
+  openHours    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("gym_settings")
+}
+
+/// Outbound WhatsApp / Email / System notification record with dedupe key.
+model Notification {
+  id           String              @id @default(cuid())
+  memberId     String?
+  channel      NotificationChannel
+  templateKey  String
+  recipient    String
+  payload      Json?
+  status       NotificationStatus  @default(PENDING)
+  dedupeKey    String?             @unique
+  errorMessage String?
+  sentAt       DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  member Member? @relation(fields: [memberId], references: [id], onDelete: SetNull)
+
+  @@index([memberId])
+  @@index([status])
+  @@index([templateKey])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+/// Execution and retry log for n8n automation workflows.
+model AutomationLog {
+  id           String           @id @default(cuid())
+  workflowName String
+  eventType    String
+  status       AutomationStatus @default(STARTED)
+  referenceId  String?
+  payload      Json?
+  errorMessage String?
+  retryCount   Int              @default(0)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([workflowName])
+  @@index([status])
+  @@index([createdAt])
+  @@map("automation_logs")
+}
+
+/// Immutable security & financial audit log.
+model AuditLog {
+  id          String    @id @default(cuid())
+  actorUserId String?
+  actorRole   UserRole?
+  action      String
+  entityType  String
+  entityId    String?
+  metadata    Json?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime  @default(now())
+
+  actor User? @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId])
+  @@index([action])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

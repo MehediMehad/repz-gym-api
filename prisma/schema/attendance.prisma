@@ -1,0 +1,21 @@
+/// Daily QR or manual attendance log. Enforces at most one check-in per member per calendar day.
+model AttendanceLog {
+  id           String           @id @default(cuid())
+  memberId     String
+  checkInDate  DateTime         @db.Date
+  checkInAt    DateTime         @default(now())
+  checkOutAt   DateTime?
+  method       AttendanceMethod @default(QR)
+  recordedById String?
+  note         String?
+  createdAt    DateTime         @default(now())
+
+  member     Member @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  recordedBy User?  @relation("AttendanceRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@unique([memberId, checkInDate])
+  @@index([checkInDate])
+  @@index([checkInAt])
+  @@index([recordedById])
+  @@map("attendance_logs")
+}

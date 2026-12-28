@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Single-gym RBAC roles (Repz Gym).
+enum UserRole {
+  OWNER
+  MANAGER
+  TRAINER
+  MEMBER
+}
+
+enum MemberStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  INACTIVE
+  ARCHIVED
+}
+
+enum PlanDurationType {
+  MONTHLY
+  QUARTERLY
+  HALF_YEARLY
+  YEARLY
+  CUSTOM
+}
+
+enum MembershipStatus {
+  PENDING
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  BKASH
+  NAGAD
+  CASH
+}
+
+enum PaymentSubmittedBy {
+  MEMBER
+  ADMIN
+}
+
+enum VerificationStatus {
+  PENDING_VERIFICATION
+  CONFIRMED
+  REJECTED
+}
+
+enum PaymentAllocationType {
+  FULL
+  PARTIAL
+  REFUND
+}
+
+enum AttendanceMethod {
+  QR
+  MANUAL
+}
+
+enum ExpenseCategory {
+  RENT
+  UTILITY
+  SALARY
+  MAINTENANCE
+  MARKETING
+  EQUIPMENT
+  OTHER
+}
+
+enum NotificationChannel {
+  WHATSAPP
+  EMAIL
+  SYSTEM
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum AutomationStatus {
+  STARTED
+  SUCCESS
+  FAILED
+  RETRYING
+}
+
+enum ReportPeriod {
+  DAILY
+  WEEKLY
+  MONTHLY
+}

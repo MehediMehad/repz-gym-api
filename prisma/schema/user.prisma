@@ -1,0 +1,47 @@
+/// Authenticated system user across the 4 single-gym roles.
+model User {
+  id                  String    @id @default(cuid())
+  fullName            String
+  email               String    @unique
+  phone               String?   @unique
+  passwordHash        String
+  role                UserRole  @default(MEMBER)
+  isActive            Boolean   @default(true)
+  lastLoginAt         DateTime?
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  refreshSessions    RefreshSession[]
+  trainerProfile     Trainer?
+  memberProfile      Member?
+  verifiedPayments   Payment[]        @relation("PaymentVerifiedBy")
+  recordedAttendance AttendanceLog[]  @relation("AttendanceRecordedBy")
+  recordedExpenses   Expense[]        @relation("ExpenseRecordedBy")
+  auditLogs          AuditLog[]       @relation("AuditActor")
+
+  @@index([role])
+  @@index([isActive])
+  @@map("users")
+}
+
+/// SHA-256 hashed refresh token session for rotation, reuse detection, and logout.
+model RefreshSession {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  userAgent  String?
+  ipAddress  String?
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([revokedAt])
+  @@map("refresh_sessions")
+}

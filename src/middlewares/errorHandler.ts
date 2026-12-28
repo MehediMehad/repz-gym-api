@@ -1,11 +1,10 @@
 import { Prisma } from '@prisma/client';
 import { NextFunction, Request, Response } from 'express';
-import { ZodError } from 'zod';
+import { z } from 'zod';
 import { env } from '../config/env';
 import { ApiResponse } from '../utils/ApiResponse';
 import { AppError } from '../utils/AppError';
 import { logger } from '../utils/logger';
-import { RequestWithId } from './requestLogger';
 
 export function errorHandler(
   err: unknown,
@@ -17,14 +16,20 @@ export function errorHandler(
     return;
   }
 
-  const requestId = (req as RequestWithId).requestId;
+  const requestId = req.requestId;
 
   if (err instanceof AppError) {
     return ApiResponse.error(res, err.message, err.statusCode, err.details, requestId);
   }
 
-  if (err instanceof ZodError) {
-    return ApiResponse.error(res, 'Validation failed', 400, err.flatten().fieldErrors, requestId);
+  if (err instanceof z.ZodError) {
+    return ApiResponse.error(
+      res,
+      'Validation failed',
+      400,
+      z.flattenError(err).fieldErrors,
+      requestId
+    );
   }
 
   if (err instanceof Prisma.PrismaClientKnownRequestError) {

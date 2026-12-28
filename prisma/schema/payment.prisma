@@ -1,0 +1,49 @@
+/// Singleton personal bKash & Nagad Send Money settings (no merchant account needed).
+model PaymentSettings {
+  id             String   @id @default(cuid())
+  singletonKey   String   @unique @default("DEFAULT")
+  bkashNumber    String?
+  bkashLabel     String?
+  nagadNumber    String?
+  nagadLabel     String?
+  instructionsBn String?
+  instructionsEn String?
+  updatedAt      DateTime @updatedAt
+  createdAt      DateTime @default(now())
+
+  @@map("payment_settings")
+}
+
+/// Manual bKash/Nagad Send Money submission or desk Cash record with Admin verification trail.
+model Payment {
+  id                 String                @id @default(cuid())
+  memberId           String
+  membershipId       String?
+  paymentMethod      PaymentMethod
+  senderNumber       String?
+  receiverNumber     String?
+  amount             Decimal               @db.Decimal(12, 2)
+  trxId              String?               @unique
+  proofUrl           String?
+  submittedBy        PaymentSubmittedBy    @default(MEMBER)
+  verificationStatus VerificationStatus    @default(PENDING_VERIFICATION)
+  allocationType     PaymentAllocationType @default(FULL)
+  verifiedById       String?
+  verifiedAt         DateTime?
+  rejectionReason    String?
+  receiptNumber      String?               @unique
+  note               String?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  member     Member      @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  membership Membership? @relation(fields: [membershipId], references: [id], onDelete: SetNull)
+  verifiedBy User?       @relation("PaymentVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([memberId])
+  @@index([membershipId])
+  @@index([verificationStatus])
+  @@index([paymentMethod])
+  @@index([createdAt])
+  @@map("payments")
+}

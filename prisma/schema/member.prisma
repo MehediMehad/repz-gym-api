@@ -1,0 +1,57 @@
+/// Gym trainer profile linked 1-to-1 with a User having role TRAINER.
+model Trainer {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  specialization String?
+  bio            String?
+  experienceYrs  Int?
+  schedule       String?
+  photoUrl       String?
+  isPublic       Boolean  @default(true)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user                User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  assignedMembers     Member[]
+  createdWorkoutPlans WorkoutPlan[]
+  assignedWorkouts    MemberWorkoutPlan[]
+
+  @@index([isActive])
+  @@index([isPublic])
+  @@map("trainers")
+}
+
+/// Gym member record (may exist before portal login is activated on approval).
+model Member {
+  id            String       @id @default(cuid())
+  userId        String?      @unique
+  memberCode    String       @unique
+  qrToken       String       @unique
+  fullName      String
+  phone         String       @unique
+  email         String?
+  address       String?
+  photoUrl      String?
+  trainerId     String?
+  status        MemberStatus @default(PENDING)
+  joiningDate   DateTime     @default(now())
+  lastCheckInAt DateTime?
+  archivedAt    DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  user          User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  trainer       Trainer?            @relation(fields: [trainerId], references: [id], onDelete: SetNull)
+  memberships   Membership[]
+  payments      Payment[]
+  attendance    AttendanceLog[]
+  workoutPlans  MemberWorkoutPlan[]
+  notifications Notification[]
+
+  @@index([status])
+  @@index([trainerId])
+  @@index([lastCheckInAt])
+  @@index([joiningDate])
+  @@map("members")
+}
