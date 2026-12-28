@@ -17,9 +17,8 @@ export const publicJoinSchema = z
       .string()
       .trim()
       .toLowerCase()
-      .email('Please provide a valid email address.')
-      .optional()
-      .or(z.literal('').transform(() => undefined)),
+      .min(1, 'Email address is required.')
+      .email('Please provide a valid email address.'),
     address: z
       .string()
       .trim()
