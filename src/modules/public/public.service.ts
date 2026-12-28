@@ -7,7 +7,6 @@ import {
   VerificationStatus,
 } from '@prisma/client';
 import { prisma } from '../../config/database';
-import { uploadPaymentProof } from '../../config/storage';
 import { AppError } from '../../utils/AppError';
 import { generateMemberCode, generateQrToken } from '../../utils/codes';
 import { normalizeBdPhone, normalizeTrxId } from '../../utils/phone';
@@ -130,7 +129,6 @@ export class PublicService {
 
   static async joinMember(
     input: PublicJoinInput,
-    proofFile: { buffer: Buffer; verifiedMime: string } | undefined,
     meta: { ipAddress?: string | null; userAgent?: string | null }
   ) {
     // Generic message prevents disclosing whether an existing phone belongs to an active/expired member.
@@ -201,12 +199,6 @@ export class PublicService {
       );
     }
 
-    let proofPath: string | null = null;
-    if (isDigitalManual && proofFile) {
-      const uploaded = await uploadPaymentProof(proofFile.buffer, proofFile.verifiedMime);
-      proofPath = uploaded.path;
-    }
-
     const memberCode = generateMemberCode();
     const qrToken = generateQrToken();
     const startDate = new Date();
@@ -266,7 +258,6 @@ export class PublicService {
             receiverNumber,
             amount: new Prisma.Decimal(input.amount.toFixed(2)),
             trxId: normalizedTrx,
-            proofUrl: proofPath,
             submittedBy: PaymentSubmittedBy.MEMBER,
             verificationStatus: VerificationStatus.PENDING_VERIFICATION,
             note: input.note ?? null,
@@ -298,7 +289,6 @@ export class PublicService {
         memberCode: result.member.memberCode,
         planSlug: plan.slug,
         paymentOption: input.paymentOption,
-        hasProof: Boolean(proofPath),
       },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,

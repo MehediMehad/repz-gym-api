@@ -9,7 +9,6 @@ import {
   VerificationStatus,
 } from '@prisma/client';
 import { prisma } from '../../config/database';
-import { createPaymentProofSignedUrl } from '../../config/storage';
 import { AppError } from '../../utils/AppError';
 import { generateReceiptNumber } from '../../utils/codes';
 import { normalizeBdPhone, normalizeTrxId } from '../../utils/phone';
@@ -33,7 +32,6 @@ function serializePayment(p: {
   receiverNumber: string | null;
   amount: Prisma.Decimal;
   trxId: string | null;
-  proofUrl: string | null;
   submittedBy: PaymentSubmittedBy;
   verificationStatus: VerificationStatus;
   allocationType: PaymentAllocationType;
@@ -61,7 +59,6 @@ function serializePayment(p: {
     receiverNumber: p.receiverNumber,
     amount: Number(p.amount),
     trxId: p.trxId,
-    hasProof: Boolean(p.proofUrl),
     submittedBy: p.submittedBy,
     verificationStatus: p.verificationStatus,
     allocationType: p.allocationType,
@@ -160,28 +157,6 @@ export class PaymentsService {
     });
 
     return items.map(serializePayment);
-  }
-
-  static async getProofSignedUrl(id: string) {
-    const payment = await prisma.payment.findUnique({
-      where: { id },
-      select: { id: true, proofUrl: true },
-    });
-
-    if (!payment) {
-      throw AppError.notFound('Payment not found.');
-    }
-
-    if (!payment.proofUrl) {
-      throw AppError.notFound('No screenshot was uploaded for this payment.');
-    }
-
-    const signedUrl = await createPaymentProofSignedUrl(payment.proofUrl, 600);
-    if (!signedUrl) {
-      throw new AppError('Unable to generate proof preview URL right now.', 502);
-    }
-
-    return { signedUrl, expiresInSeconds: 600 };
   }
 
   static async recordManual(

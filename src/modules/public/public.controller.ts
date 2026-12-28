@@ -1,5 +1,4 @@
 import { Request, Response } from 'express';
-import { RequestWithVerifiedProof } from '../../middlewares/upload';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { PublicService } from './public.service';
@@ -16,13 +15,7 @@ export class PublicController {
   });
 
   static join = asyncHandler(async (req: Request, res: Response) => {
-    const proofReq = req as RequestWithVerifiedProof;
-    const proofFile =
-      req.file && proofReq.verifiedProofMime
-        ? { buffer: req.file.buffer, verifiedMime: proofReq.verifiedProofMime }
-        : undefined;
-
-    const result = await PublicService.joinMember(req.body, proofFile, {
+    const result = await PublicService.joinMember(req.body, {
       ipAddress: req.ip ?? null,
       userAgent: req.header('user-agent') ?? null,
     });

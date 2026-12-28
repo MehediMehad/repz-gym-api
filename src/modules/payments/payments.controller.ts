@@ -34,11 +34,6 @@ export class PaymentsController {
     return ApiResponse.success(res, { items }, 'Verification queue retrieved');
   });
 
-  static proofUrl = asyncHandler(async (req: Request, res: Response) => {
-    const data = await PaymentsService.getProofSignedUrl(String(req.params.id));
-    return ApiResponse.success(res, data, 'Signed proof URL created');
-  });
-
   static recordManual = asyncHandler(async (req: Request, res: Response) => {
     const payment = await PaymentsService.recordManual(req.body, req.user!, {
       ipAddress: req.ip ?? null,

@@ -18,9 +18,6 @@ const envSchema = z.object({
     .optional()
     .transform((v) => (v === undefined ? undefined : v === 'true')),
   COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).optional(),
-  SUPABASE_URL: z.string().url().optional(),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
-  SUPABASE_STORAGE_BUCKET: z.string().min(1).default('payment-proofs'),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -54,5 +51,4 @@ export const env = {
   jwtAccessSecret: parsed.data.JWT_ACCESS_SECRET ?? 'dev-only-change-jwt-access-secret-in-env',
   cookieSecure,
   cookieSameSite,
-  isStorageConfigured: Boolean(parsed.data.SUPABASE_URL && parsed.data.SUPABASE_SERVICE_ROLE_KEY),
 } as const;

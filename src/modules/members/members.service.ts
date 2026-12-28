@@ -118,7 +118,6 @@ export class MembersService {
             receiverNumber: true,
             amount: true,
             trxId: true,
-            proofUrl: true,
             submittedBy: true,
             verificationStatus: true,
             allocationType: true,
@@ -187,7 +186,6 @@ export class MembersService {
       payments: member.payments.map((p) => ({
         ...p,
         amount: Number(p.amount),
-        hasProof: Boolean(p.proofUrl),
       })),
     };
   }

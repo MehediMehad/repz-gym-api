@@ -17,12 +17,6 @@ router.get(
   PaymentsController.verificationQueue
 );
 router.get(
-  '/:id/proof-url',
-  authorize(UserRole.OWNER),
-  validate({ params: paymentIdParamSchema }),
-  PaymentsController.proofUrl
-);
-router.get(
   '/:id/receipt',
   authorize(UserRole.OWNER, UserRole.MANAGER),
   validate({ params: paymentIdParamSchema }),
