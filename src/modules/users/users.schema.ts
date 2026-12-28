@@ -1,5 +1,6 @@
 import { UserRole } from '@prisma/client';
 import { z } from 'zod';
+import { normalizeBdPhone } from '../../utils/phone';
 
 export const createUserSchema = z.object({
   fullName: z.string().trim().min(2, 'Full name is required.').max(120),
@@ -7,10 +8,11 @@ export const createUserSchema = z.object({
   phone: z
     .string()
     .trim()
-    .min(6, 'Phone number is too short.')
-    .max(20)
-    .optional()
-    .or(z.literal('').transform(() => undefined)),
+    .min(1, 'Phone / WhatsApp number is required.')
+    .transform((val) => normalizeBdPhone(val))
+    .refine((val): val is string => val !== null, {
+      message: 'Enter a valid Bangladeshi WhatsApp/mobile number (e.g. 017XXXXXXXX).',
+    }),
   password: z
     .string()
     .min(10, 'Password must be at least 10 characters long.')
