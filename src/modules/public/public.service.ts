@@ -131,15 +131,17 @@ export class PublicService {
     input: PublicJoinInput,
     meta: { ipAddress?: string | null; userAgent?: string | null }
   ) {
-    // Generic message prevents disclosing whether an existing phone belongs to an active/expired member.
-    const existingMember = await prisma.member.findUnique({
-      where: { phone: input.phone },
+    // Generic message prevents disclosing whether an existing phone/email belongs to a member.
+    const existingMember = await prisma.member.findFirst({
+      where: {
+        OR: [{ phone: input.phone }, { email: input.email }],
+      },
       select: { id: true },
     });
 
     if (existingMember) {
       throw AppError.conflict(
-        'This phone number is already registered. Please log in or contact the Repz Gym desk.'
+        'This phone number or email is already registered. Please log in or contact the Repz Gym desk.'
       );
     }
 
@@ -211,7 +213,7 @@ export class PublicService {
           qrToken,
           fullName: input.fullName,
           phone: input.phone,
-          email: input.email ?? null,
+          email: input.email,
           address: input.address ?? null,
           status: MemberStatus.PENDING,
           joiningDate: startDate,

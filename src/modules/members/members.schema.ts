@@ -18,10 +18,8 @@ export const createMemberSchema = z.object({
     .string()
     .trim()
     .toLowerCase()
-    .email('Invalid email address.')
-    .optional()
-    .nullable()
-    .or(z.literal('').transform(() => null)),
+    .min(1, 'Email address is required.')
+    .email('Invalid email address.'),
   address: z
     .string()
     .trim()
@@ -46,14 +44,7 @@ export const createMemberSchema = z.object({
 export const updateMemberSchema = z.object({
   fullName: z.string().trim().min(2).max(120).optional(),
   phone: bdPhoneField.optional(),
-  email: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .email('Invalid email address.')
-    .optional()
-    .nullable()
-    .or(z.literal('').transform(() => null)),
+  email: z.string().trim().toLowerCase().email('Invalid email address.').optional(),
   address: z
     .string()
     .trim()

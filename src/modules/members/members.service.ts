@@ -203,7 +203,7 @@ export class MembersService {
           qrToken: generateQrToken(),
           fullName: input.fullName,
           phone: input.phone,
-          email: input.email ?? null,
+          email: input.email,
           address: input.address ?? null,
           trainerId: input.trainerId ?? null,
           status: MemberStatus.PENDING,

@@ -30,7 +30,7 @@ model Member {
   qrToken       String       @unique
   fullName      String
   phone         String       @unique
-  email         String?
+  email         String       @unique
   address       String?
   photoUrl      String?
   trainerId     String?
