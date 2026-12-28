@@ -10,6 +10,15 @@ export function generateMemberCode(): string {
 }
 
 /**
+ * Generates a unique digital receipt number, e.g. RCP-2026-4821A9.
+ */
+export function generateReceiptNumber(): string {
+  const year = new Date().getUTCFullYear();
+  const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
+  return `RCP-${year}-${suffix}`;
+}
+
+/**
  * Generates a cryptographically strong, URL-safe unique QR attendance token.
  */
 export function generateQrToken(): string {

@@ -1,0 +1,464 @@
+import {
+  MemberStatus,
+  MembershipStatus,
+  PaymentAllocationType,
+  PaymentMethod,
+  PaymentSubmittedBy,
+  Prisma,
+  UserRole,
+  VerificationStatus,
+} from '@prisma/client';
+import { prisma } from '../../config/database';
+import { createPaymentProofSignedUrl } from '../../config/storage';
+import { AppError } from '../../utils/AppError';
+import { generateReceiptNumber } from '../../utils/codes';
+import { normalizeBdPhone, normalizeTrxId } from '../../utils/phone';
+import { AuditService } from '../audit/audit.service';
+import type { ManualPaymentInput } from './payments.schema';
+
+export interface ListPaymentsParams {
+  page: number;
+  limit: number;
+  status?: VerificationStatus;
+  method?: PaymentMethod;
+  search?: string;
+}
+
+function serializePayment(p: {
+  id: string;
+  memberId: string;
+  membershipId: string | null;
+  paymentMethod: PaymentMethod;
+  senderNumber: string | null;
+  receiverNumber: string | null;
+  amount: Prisma.Decimal;
+  trxId: string | null;
+  proofUrl: string | null;
+  submittedBy: PaymentSubmittedBy;
+  verificationStatus: VerificationStatus;
+  allocationType: PaymentAllocationType;
+  verifiedAt: Date | null;
+  rejectionReason: string | null;
+  receiptNumber: string | null;
+  note: string | null;
+  createdAt: Date;
+  member: { id: string; memberCode: string; fullName: string; phone: string; status: MemberStatus };
+  membership: {
+    id: string;
+    priceSnapshot: Prisma.Decimal;
+    amountPaid: Prisma.Decimal;
+    status: MembershipStatus;
+    plan: { name: string; durationDays: number };
+  } | null;
+  verifiedBy: { id: string; fullName: string; role: UserRole } | null;
+}) {
+  return {
+    id: p.id,
+    memberId: p.memberId,
+    membershipId: p.membershipId,
+    paymentMethod: p.paymentMethod,
+    senderNumber: p.senderNumber,
+    receiverNumber: p.receiverNumber,
+    amount: Number(p.amount),
+    trxId: p.trxId,
+    hasProof: Boolean(p.proofUrl),
+    submittedBy: p.submittedBy,
+    verificationStatus: p.verificationStatus,
+    allocationType: p.allocationType,
+    verifiedAt: p.verifiedAt,
+    rejectionReason: p.rejectionReason,
+    receiptNumber: p.receiptNumber,
+    note: p.note,
+    createdAt: p.createdAt,
+    member: p.member,
+    membership: p.membership
+      ? {
+          id: p.membership.id,
+          planName: p.membership.plan.name,
+          durationDays: p.membership.plan.durationDays,
+          priceSnapshot: Number(p.membership.priceSnapshot),
+          amountPaid: Number(p.membership.amountPaid),
+          status: p.membership.status,
+        }
+      : null,
+    verifiedBy: p.verifiedBy,
+  };
+}
+
+const paymentInclude = {
+  member: {
+    select: {
+      id: true,
+      memberCode: true,
+      fullName: true,
+      phone: true,
+      status: true,
+    },
+  },
+  membership: {
+    select: {
+      id: true,
+      priceSnapshot: true,
+      amountPaid: true,
+      status: true,
+      plan: { select: { name: true, durationDays: true } },
+    },
+  },
+  verifiedBy: {
+    select: { id: true, fullName: true, role: true },
+  },
+} as const;
+
+export class PaymentsService {
+  static async list(params: ListPaymentsParams) {
+    const skip = (params.page - 1) * params.limit;
+    const where: Prisma.PaymentWhereInput = {
+      ...(params.status ? { verificationStatus: params.status } : {}),
+      ...(params.method ? { paymentMethod: params.method } : {}),
+      ...(params.search
+        ? {
+            OR: [
+              { trxId: { contains: params.search, mode: 'insensitive' } },
+              { senderNumber: { contains: params.search, mode: 'insensitive' } },
+              { receiptNumber: { contains: params.search, mode: 'insensitive' } },
+              { member: { fullName: { contains: params.search, mode: 'insensitive' } } },
+              { member: { phone: { contains: params.search, mode: 'insensitive' } } },
+              { member: { memberCode: { contains: params.search, mode: 'insensitive' } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [items, total] = await Promise.all([
+      prisma.payment.findMany({
+        where,
+        skip,
+        take: params.limit,
+        orderBy: { createdAt: 'desc' },
+        include: paymentInclude,
+      }),
+      prisma.payment.count({ where }),
+    ]);
+
+    return {
+      items: items.map(serializePayment),
+      pagination: {
+        page: params.page,
+        limit: params.limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / params.limit)),
+      },
+    };
+  }
+
+  static async verificationQueue() {
+    const items = await prisma.payment.findMany({
+      where: { verificationStatus: VerificationStatus.PENDING_VERIFICATION },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+      include: paymentInclude,
+    });
+
+    return items.map(serializePayment);
+  }
+
+  static async getProofSignedUrl(id: string) {
+    const payment = await prisma.payment.findUnique({
+      where: { id },
+      select: { id: true, proofUrl: true },
+    });
+
+    if (!payment) {
+      throw AppError.notFound('Payment not found.');
+    }
+
+    if (!payment.proofUrl) {
+      throw AppError.notFound('No screenshot was uploaded for this payment.');
+    }
+
+    const signedUrl = await createPaymentProofSignedUrl(payment.proofUrl, 600);
+    if (!signedUrl) {
+      throw new AppError('Unable to generate proof preview URL right now.', 502);
+    }
+
+    return { signedUrl, expiresInSeconds: 600 };
+  }
+
+  static async recordManual(
+    input: ManualPaymentInput,
+    actor: { id: string; role: UserRole },
+    meta: { ipAddress?: string | null; userAgent?: string | null }
+  ) {
+    const member = await prisma.member.findUnique({
+      where: { id: input.memberId },
+      select: { id: true, memberCode: true },
+    });
+    if (!member) {
+      throw AppError.notFound('Member not found.');
+    }
+
+    const isDigital =
+      input.paymentMethod === PaymentMethod.BKASH || input.paymentMethod === PaymentMethod.NAGAD;
+    const normalizedSender =
+      isDigital && input.senderNumber ? normalizeBdPhone(input.senderNumber) : null;
+    const normalizedTrx = isDigital && input.trxId ? normalizeTrxId(input.trxId) : null;
+
+    if (normalizedTrx) {
+      const existing = await prisma.payment.findUnique({
+        where: { trxId: normalizedTrx },
+        select: { id: true },
+      });
+      if (existing) {
+        throw AppError.conflict('This Transaction ID (TrxID) has already been recorded.');
+      }
+    }
+
+    let receiverNumber: string | null = null;
+    if (isDigital) {
+      const settings = await prisma.paymentSettings.findUnique({
+        where: { singletonKey: 'DEFAULT' },
+        select: { bkashNumber: true, nagadNumber: true },
+      });
+      receiverNumber =
+        input.paymentMethod === PaymentMethod.BKASH
+          ? (settings?.bkashNumber ?? null)
+          : (settings?.nagadNumber ?? null);
+    }
+
+    let membershipId = input.membershipId ?? null;
+    if (!membershipId) {
+      const latestMembership = await prisma.membership.findFirst({
+        where: { memberId: member.id, status: { not: MembershipStatus.CANCELLED } },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true },
+      });
+      membershipId = latestMembership?.id ?? null;
+    }
+
+    const payment = await prisma.payment.create({
+      data: {
+        memberId: member.id,
+        membershipId,
+        paymentMethod: input.paymentMethod,
+        senderNumber: normalizedSender,
+        receiverNumber,
+        amount: new Prisma.Decimal(input.amount.toFixed(2)),
+        trxId: normalizedTrx,
+        submittedBy: PaymentSubmittedBy.ADMIN,
+        verificationStatus: VerificationStatus.PENDING_VERIFICATION,
+        note: input.note ?? null,
+      },
+      include: paymentInclude,
+    });
+
+    await AuditService.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'PAYMENT_MANUAL_SUBMITTED',
+      entityType: 'Payment',
+      entityId: payment.id,
+      metadata: {
+        memberCode: member.memberCode,
+        method: payment.paymentMethod,
+        amount: Number(payment.amount),
+        trxId: payment.trxId,
+      },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    return serializePayment(payment);
+  }
+
+  /**
+   * Atomically confirms a PENDING_VERIFICATION payment (prevents double-confirm race conditions).
+   */
+  static async confirm(
+    id: string,
+    actor: { id: string; role: UserRole },
+    meta: { ipAddress?: string | null; userAgent?: string | null }
+  ) {
+    const receiptNumber = generateReceiptNumber();
+    const verifiedAt = new Date();
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.payment.findUnique({
+        where: { id },
+        include: {
+          membership: {
+            select: {
+              id: true,
+              priceSnapshot: true,
+              status: true,
+            },
+          },
+        },
+      });
+
+      if (!existing) {
+        throw AppError.notFound('Payment not found.');
+      }
+
+      const conditional = await tx.payment.updateMany({
+        where: {
+          id,
+          verificationStatus: VerificationStatus.PENDING_VERIFICATION,
+        },
+        data: {
+          verificationStatus: VerificationStatus.CONFIRMED,
+          verifiedById: actor.id,
+          verifiedAt,
+          receiptNumber: existing.receiptNumber ?? receiptNumber,
+          rejectionReason: null,
+        },
+      });
+
+      if (conditional.count !== 1) {
+        throw AppError.conflict('This payment has already been verified or rejected.');
+      }
+
+      if (existing.membershipId && existing.membership) {
+        const confirmedAgg = await tx.payment.aggregate({
+          where: {
+            membershipId: existing.membershipId,
+            verificationStatus: VerificationStatus.CONFIRMED,
+            allocationType: { not: PaymentAllocationType.REFUND },
+          },
+          _sum: { amount: true },
+        });
+
+        const totalPaid = confirmedAgg._sum.amount ?? new Prisma.Decimal('0.00');
+        const isPartial = totalPaid.lt(existing.membership.priceSnapshot);
+
+        await tx.payment.update({
+          where: { id },
+          data: {
+            allocationType: isPartial ? PaymentAllocationType.PARTIAL : PaymentAllocationType.FULL,
+          },
+        });
+
+        await tx.membership.update({
+          where: { id: existing.membershipId },
+          data: {
+            amountPaid: totalPaid,
+            status: MembershipStatus.ACTIVE,
+          },
+        });
+      }
+
+      await tx.member.update({
+        where: { id: existing.memberId },
+        data: { status: MemberStatus.ACTIVE },
+      });
+
+      return tx.payment.findUniqueOrThrow({
+        where: { id },
+        include: paymentInclude,
+      });
+    });
+
+    await AuditService.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'PAYMENT_CONFIRMED',
+      entityType: 'Payment',
+      entityId: updated.id,
+      metadata: {
+        memberCode: updated.member.memberCode,
+        amount: Number(updated.amount),
+        method: updated.paymentMethod,
+        trxId: updated.trxId,
+        receiptNumber: updated.receiptNumber,
+      },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    return serializePayment(updated);
+  }
+
+  /**
+   * Atomically rejects a PENDING_VERIFICATION payment with a required reason.
+   */
+  static async reject(
+    id: string,
+    reason: string,
+    actor: { id: string; role: UserRole },
+    meta: { ipAddress?: string | null; userAgent?: string | null }
+  ) {
+    const verifiedAt = new Date();
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const conditional = await tx.payment.updateMany({
+        where: {
+          id,
+          verificationStatus: VerificationStatus.PENDING_VERIFICATION,
+        },
+        data: {
+          verificationStatus: VerificationStatus.REJECTED,
+          verifiedById: actor.id,
+          verifiedAt,
+          rejectionReason: reason,
+        },
+      });
+
+      if (conditional.count !== 1) {
+        const exists = await tx.payment.findUnique({ where: { id }, select: { id: true } });
+        if (!exists) {
+          throw AppError.notFound('Payment not found.');
+        }
+        throw AppError.conflict('This payment has already been verified or rejected.');
+      }
+
+      return tx.payment.findUniqueOrThrow({
+        where: { id },
+        include: paymentInclude,
+      });
+    });
+
+    await AuditService.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'PAYMENT_REJECTED',
+      entityType: 'Payment',
+      entityId: updated.id,
+      metadata: {
+        memberCode: updated.member.memberCode,
+        amount: Number(updated.amount),
+        trxId: updated.trxId,
+        reason,
+      },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    return serializePayment(updated);
+  }
+
+  static async getReceipt(id: string) {
+    const [payment, gym] = await Promise.all([
+      prisma.payment.findUnique({
+        where: { id },
+        include: paymentInclude,
+      }),
+      prisma.gymSettings.findUnique({
+        where: { singletonKey: 'DEFAULT' },
+        select: {
+          name: true,
+          phone: true,
+          email: true,
+          address: true,
+        },
+      }),
+    ]);
+
+    if (!payment) {
+      throw AppError.notFound('Payment not found.');
+    }
+
+    return {
+      gym: gym ?? { name: 'Repz Gym', phone: null, email: null, address: null },
+      payment: serializePayment(payment),
+    };
+  }
+}
