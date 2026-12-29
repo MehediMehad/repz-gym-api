@@ -23,6 +23,7 @@ export class MembersService {
             OR: [
               { fullName: { contains: params.search, mode: 'insensitive' } },
               { phone: { contains: params.search, mode: 'insensitive' } },
+              { email: { contains: params.search, mode: 'insensitive' } },
               { memberCode: { contains: params.search, mode: 'insensitive' } },
             ],
           }
