@@ -29,6 +29,7 @@ router.post(
   MemberPortalController.renew
 );
 router.get('/attendance', MemberPortalController.attendance);
+router.get('/workout', MemberPortalController.workout);
 router.patch(
   '/profile',
   validate({ body: memberProfileUpdateSchema }),

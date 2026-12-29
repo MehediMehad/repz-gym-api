@@ -350,6 +350,41 @@ export class MemberPortalService {
     }));
   }
 
+  static async getWorkout(userId: string) {
+    const member = await this.getOwnMember(userId);
+    const assignment = await prisma.memberWorkoutPlan.findFirst({
+      where: { memberId: member.id, isActive: true },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        workoutPlan: true,
+        assignedByTrainer: {
+          select: {
+            user: { select: { fullName: true } },
+          },
+        },
+      },
+    });
+
+    if (!assignment) {
+      return null;
+    }
+
+    return {
+      id: assignment.id,
+      notes: assignment.notes,
+      startDate: assignment.startDate,
+      assignedBy: assignment.assignedByTrainer?.user.fullName ?? 'Repz Gym Admin',
+      plan: {
+        id: assignment.workoutPlan.id,
+        title: assignment.workoutPlan.title,
+        goal: assignment.workoutPlan.goal,
+        difficulty: assignment.workoutPlan.difficulty,
+        description: assignment.workoutPlan.description,
+        days: assignment.workoutPlan.days,
+      },
+    };
+  }
+
   static async updateProfile(userId: string, input: MemberProfileUpdateInput) {
     const member = await this.getOwnMember(userId);
 

@@ -26,12 +26,7 @@ export const updateAttendanceSchema = z
       .datetime({ message: 'Provide a valid Check-Out timestamp.' })
       .nullable()
       .optional(),
-    note: z
-      .string()
-      .trim()
-      .max(200)
-      .nullable()
-      .optional(),
+    note: z.string().trim().max(200).nullable().optional(),
   })
   .refine(
     (data) => {

@@ -1,7 +1,9 @@
 import { Router } from 'express';
+import { analyticsRoutes } from '../modules/analytics/analytics.routes';
 import { attendanceRoutes } from '../modules/attendance/attendance.routes';
 import { auditRoutes } from '../modules/audit/audit.routes';
 import { authRoutes } from '../modules/auth/auth.routes';
+import { expensesRoutes } from '../modules/expenses/expenses.routes';
 import { healthRoutes } from '../modules/health/health.routes';
 import { memberPortalRoutes } from '../modules/member-portal/member-portal.routes';
 import { membersRoutes } from '../modules/members/members.routes';
@@ -10,7 +12,10 @@ import { paymentsRoutes } from '../modules/payments/payments.routes';
 import { plansRoutes } from '../modules/plans/plans.routes';
 import { publicRoutes } from '../modules/public/public.routes';
 import { settingsRoutes } from '../modules/settings/settings.routes';
+import { trainerPortalRoutes } from '../modules/trainer-portal/trainer-portal.routes';
+import { trainersRoutes } from '../modules/trainers/trainers.routes';
 import { usersRoutes } from '../modules/users/users.routes';
+import { workoutsRoutes } from '../modules/workouts/workouts.routes';
 
 const router = Router();
 
@@ -23,7 +28,12 @@ router.use('/plans', plansRoutes);
 router.use('/members', membersRoutes);
 router.use('/memberships', membershipsRoutes);
 router.use('/payments', paymentsRoutes);
+router.use('/analytics', analyticsRoutes);
 router.use('/attendance', attendanceRoutes);
+router.use('/trainers', trainersRoutes);
+router.use('/workouts', workoutsRoutes);
+router.use('/expenses', expensesRoutes);
+router.use('/trainer', trainerPortalRoutes);
 router.use('/member', memberPortalRoutes);
 router.use('/audit-logs', auditRoutes);
 

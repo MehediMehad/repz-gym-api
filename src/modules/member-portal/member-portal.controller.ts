@@ -34,6 +34,11 @@ export class MemberPortalController {
     return ApiResponse.success(res, { items }, 'Attendance history retrieved');
   });
 
+  static workout = asyncHandler(async (req: Request, res: Response) => {
+    const workout = await MemberPortalService.getWorkout(req.user!.id);
+    return ApiResponse.success(res, { workout }, 'Active workout plan retrieved');
+  });
+
   static updateProfile = asyncHandler(async (req: Request, res: Response) => {
     const member = await MemberPortalService.updateProfile(req.user!.id, req.body);
     return ApiResponse.success(res, { member }, 'Profile updated');

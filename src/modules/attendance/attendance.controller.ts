@@ -43,11 +43,7 @@ export class AttendanceController {
   });
 
   static update = asyncHandler(async (req: Request, res: Response) => {
-    const record = await AttendanceService.updateRecord(
-      String(req.params.id),
-      req.body,
-      req.user!
-    );
+    const record = await AttendanceService.updateRecord(String(req.params.id), req.body, req.user!);
     return ApiResponse.success(res, { record }, 'Attendance record updated');
   });
 }

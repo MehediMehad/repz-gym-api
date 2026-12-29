@@ -5,11 +5,7 @@ import { formatDateOnly, getDhakaDateOnly, parseDateOnly } from '../../utils/dat
 import { normalizeBdPhone } from '../../utils/phone';
 import { AuditService } from '../audit/audit.service';
 
-export type ScanOutcome =
-  | 'CHECKED_IN'
-  | 'ALREADY_CHECKED_IN'
-  | 'CHECKED_OUT'
-  | 'ALREADY_COMPLETED';
+export type ScanOutcome = 'CHECKED_IN' | 'ALREADY_CHECKED_IN' | 'CHECKED_OUT' | 'ALREADY_COMPLETED';
 
 const CHECK_OUT_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
 
