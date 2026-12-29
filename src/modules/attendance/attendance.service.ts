@@ -5,7 +5,13 @@ import { formatDateOnly, getDhakaDateOnly, parseDateOnly } from '../../utils/dat
 import { normalizeBdPhone } from '../../utils/phone';
 import { AuditService } from '../audit/audit.service';
 
-export type ScanOutcome = 'CHECKED_IN' | 'CHECKED_OUT' | 'ALREADY_COMPLETED';
+export type ScanOutcome =
+  | 'CHECKED_IN'
+  | 'ALREADY_CHECKED_IN'
+  | 'CHECKED_OUT'
+  | 'ALREADY_COMPLETED';
+
+const CHECK_OUT_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
 
 export class AttendanceService {
   private static async processCheckInOrOut(
@@ -76,6 +82,7 @@ export class AttendanceService {
 
     let outcome: ScanOutcome;
     let record;
+    let retryAfterMinutes: number | null = null;
 
     if (!existing) {
       record = await prisma.$transaction(async (tx) => {
@@ -97,17 +104,24 @@ export class AttendanceService {
       });
       outcome = 'CHECKED_IN';
     } else if (!existing.checkOutAt) {
-      record = await prisma.attendanceLog.update({
-        where: { id: existing.id },
-        data: { checkOutAt: now },
-      });
-      outcome = 'CHECKED_OUT';
+      const elapsedMs = now.getTime() - existing.checkInAt.getTime();
+      if (elapsedMs < CHECK_OUT_COOLDOWN_MS) {
+        record = existing;
+        outcome = 'ALREADY_CHECKED_IN';
+        retryAfterMinutes = Math.max(1, Math.ceil((CHECK_OUT_COOLDOWN_MS - elapsedMs) / 60_000));
+      } else {
+        record = await prisma.attendanceLog.update({
+          where: { id: existing.id },
+          data: { checkOutAt: now },
+        });
+        outcome = 'CHECKED_OUT';
+      }
     } else {
       record = existing;
       outcome = 'ALREADY_COMPLETED';
     }
 
-    if (outcome !== 'ALREADY_COMPLETED') {
+    if (outcome === 'CHECKED_IN' || outcome === 'CHECKED_OUT') {
       await AuditService.record({
         actorUserId: actor.id,
         actorRole: actor.role,
@@ -123,6 +137,7 @@ export class AttendanceService {
 
     return {
       outcome,
+      retryAfterMinutes,
       date: formatDateOnly(checkInDate),
       warning: outstanding > 0 ? `Outstanding due: ৳${outstanding.toLocaleString('en-BD')}` : null,
       attendance: {
