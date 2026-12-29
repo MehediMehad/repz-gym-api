@@ -37,7 +37,17 @@ export class AttendanceController {
 
   static list = asyncHandler(async (req: Request, res: Response) => {
     const dateParam = typeof req.query.date === 'string' ? req.query.date : undefined;
-    const data = await AttendanceService.listByDate(dateParam);
+    const searchParam = typeof req.query.search === 'string' ? req.query.search : undefined;
+    const data = await AttendanceService.listByDate(dateParam, searchParam);
     return ApiResponse.success(res, data, 'Attendance records retrieved');
+  });
+
+  static update = asyncHandler(async (req: Request, res: Response) => {
+    const record = await AttendanceService.updateRecord(
+      String(req.params.id),
+      req.body,
+      req.user!
+    );
+    return ApiResponse.success(res, { record }, 'Attendance record updated');
   });
 }

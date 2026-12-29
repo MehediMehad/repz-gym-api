@@ -197,11 +197,25 @@ export class AttendanceService {
     return this.processCheckInOrOut(member.id, AttendanceMethod.MANUAL, actor, note);
   }
 
-  static async listByDate(dateString?: string) {
+  static async listByDate(dateString?: string, search?: string) {
     const targetDate = parseDateOnly(dateString);
+    const trimmedSearch = search?.trim();
 
     const items = await prisma.attendanceLog.findMany({
-      where: { checkInDate: targetDate },
+      where: {
+        checkInDate: targetDate,
+        ...(trimmedSearch
+          ? {
+              member: {
+                OR: [
+                  { fullName: { contains: trimmedSearch, mode: 'insensitive' } },
+                  { phone: { contains: trimmedSearch, mode: 'insensitive' } },
+                  { memberCode: { contains: trimmedSearch, mode: 'insensitive' } },
+                ],
+              },
+            }
+          : {}),
+      },
       orderBy: { checkInAt: 'desc' },
       include: {
         member: {
@@ -231,5 +245,70 @@ export class AttendanceService {
       },
       items,
     };
+  }
+
+  static async updateRecord(
+    id: string,
+    input: { checkInAt?: string; checkOutAt?: string | null; note?: string | null },
+    actor: { id: string; role: UserRole }
+  ) {
+    const existing = await prisma.attendanceLog.findUnique({
+      where: { id },
+      include: { member: { select: { memberCode: true, fullName: true } } },
+    });
+
+    if (!existing) {
+      throw AppError.notFound('Attendance record not found.');
+    }
+
+    const nextCheckIn = input.checkInAt ? new Date(input.checkInAt) : existing.checkInAt;
+    const nextCheckOut =
+      input.checkOutAt === undefined
+        ? existing.checkOutAt
+        : input.checkOutAt === null
+          ? null
+          : new Date(input.checkOutAt);
+
+    if (nextCheckOut && nextCheckOut.getTime() < nextCheckIn.getTime()) {
+      throw AppError.badRequest('Check-Out time cannot be earlier than Check-In time.');
+    }
+
+    const updated = await prisma.attendanceLog.update({
+      where: { id },
+      data: {
+        checkInAt: nextCheckIn,
+        checkOutAt: nextCheckOut,
+        ...(input.note !== undefined ? { note: input.note } : {}),
+      },
+      include: {
+        member: {
+          select: {
+            id: true,
+            memberCode: true,
+            fullName: true,
+            phone: true,
+            status: true,
+          },
+        },
+        recordedBy: {
+          select: { id: true, fullName: true },
+        },
+      },
+    });
+
+    await AuditService.record({
+      actorUserId: actor.id,
+      actorRole: actor.role,
+      action: 'ATTENDANCE_MANUALLY_UPDATED',
+      entityType: 'AttendanceLog',
+      entityId: updated.id,
+      metadata: {
+        memberCode: existing.member.memberCode,
+        checkInAt: nextCheckIn.toISOString(),
+        checkOutAt: nextCheckOut ? nextCheckOut.toISOString() : null,
+      },
+    });
+
+    return updated;
   }
 }

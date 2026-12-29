@@ -5,7 +5,12 @@ import { authorize } from '../../middlewares/authorize';
 import { attendanceScanRateLimiter } from '../../middlewares/rateLimiter';
 import { validate } from '../../middlewares/validate';
 import { AttendanceController } from './attendance.controller';
-import { manualAttendanceSchema, scanQrSchema } from './attendance.schema';
+import {
+  attendanceIdParamSchema,
+  manualAttendanceSchema,
+  scanQrSchema,
+  updateAttendanceSchema,
+} from './attendance.schema';
 
 const router = Router();
 
@@ -19,5 +24,10 @@ router.post(
   AttendanceController.scan
 );
 router.post('/manual', validate({ body: manualAttendanceSchema }), AttendanceController.manual);
+router.patch(
+  '/:id',
+  validate({ params: attendanceIdParamSchema, body: updateAttendanceSchema }),
+  AttendanceController.update
+);
 
 export const attendanceRoutes = router;

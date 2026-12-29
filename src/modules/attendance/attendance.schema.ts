@@ -14,5 +14,35 @@ export const manualAttendanceSchema = z.object({
     .or(z.literal('').transform(() => undefined)),
 });
 
+export const attendanceIdParamSchema = z.object({
+  id: z.string().trim().min(1),
+});
+
+export const updateAttendanceSchema = z
+  .object({
+    checkInAt: z.string().datetime({ message: 'Provide a valid Check-In timestamp.' }).optional(),
+    checkOutAt: z
+      .string()
+      .datetime({ message: 'Provide a valid Check-Out timestamp.' })
+      .nullable()
+      .optional(),
+    note: z
+      .string()
+      .trim()
+      .max(200)
+      .nullable()
+      .optional(),
+  })
+  .refine(
+    (data) => {
+      if (data.checkInAt && data.checkOutAt) {
+        return new Date(data.checkOutAt).getTime() >= new Date(data.checkInAt).getTime();
+      }
+      return true;
+    },
+    { message: 'Check-Out time cannot be earlier than Check-In time.', path: ['checkOutAt'] }
+  );
+
 export type ScanQrInput = z.infer<typeof scanQrSchema>;
 export type ManualAttendanceInput = z.infer<typeof manualAttendanceSchema>;
+export type UpdateAttendanceInput = z.infer<typeof updateAttendanceSchema>;
