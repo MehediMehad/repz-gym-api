@@ -18,8 +18,10 @@ model User {
   memberProfile      Member?
   verifiedPayments   Payment[]        @relation("PaymentVerifiedBy")
   recordedAttendance AttendanceLog[]  @relation("AttendanceRecordedBy")
-  recordedExpenses   Expense[]        @relation("ExpenseRecordedBy")
-  auditLogs          AuditLog[]       @relation("AuditActor")
+  recordedExpenses     Expense[]                 @relation("ExpenseRecordedBy")
+  createdAnnouncements Announcement[]            @relation("AnnouncementCreatedBy")
+  reviewedFreezes      MembershipFreezeRequest[] @relation("FreezeReviewedBy")
+  auditLogs            AuditLog[]                @relation("AuditActor")
 
   @@index([role])
   @@index([isActive])

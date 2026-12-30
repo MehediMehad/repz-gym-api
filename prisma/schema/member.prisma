@@ -51,6 +51,8 @@ model Member {
   workoutPlans     MemberWorkoutPlan[]
   trainingSessions TrainingSession[]
   bodyProgress     BodyProgress[]
+  workoutLogs      WorkoutLog[]
+  freezeRequests   MembershipFreezeRequest[]
   notifications    Notification[]
 
   @@index([status])

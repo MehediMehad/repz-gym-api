@@ -36,7 +36,8 @@ model Membership {
 
   member   Member         @relation(fields: [memberId], references: [id], onDelete: Restrict)
   plan     MembershipPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
-  payments Payment[]
+  payments       Payment[]
+  freezeRequests MembershipFreezeRequest[]
 
   @@index([memberId])
   @@index([planId])

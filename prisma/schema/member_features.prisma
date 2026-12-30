@@ -18,3 +18,69 @@ model BodyProgress {
   @@index([memberId, recordedAt])
   @@map("body_progress")
 }
+
+/// Gym announcements and notice board entries visible to members & staff.
+model Announcement {
+  id          String               @id @default(cuid())
+  title       String
+  message     String
+  priority    AnnouncementPriority @default(INFO)
+  isPinned    Boolean              @default(false)
+  isActive    Boolean              @default(true)
+  publishedAt DateTime             @default(now())
+  expiresAt   DateTime?            @db.Date
+  createdById String
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  createdBy User @relation("AnnouncementCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([isActive, isPinned, publishedAt])
+  @@map("announcements")
+}
+
+/// Daily exercise check-off and weight/reps log for progressive overload tracking.
+model WorkoutLog {
+  id           String   @id @default(cuid())
+  memberId     String
+  planId       String?
+  logDate      DateTime @db.Date
+  dayLabel     String
+  exerciseName String
+  setsDone     Int?
+  repsDone     String?
+  weightKg     Decimal? @db.Decimal(5, 2)
+  completed    Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, logDate, dayLabel, exerciseName])
+  @@index([memberId, logDate])
+  @@map("workout_logs")
+}
+
+/// Member request to temporarily freeze/hold an active membership.
+model MembershipFreezeRequest {
+  id           String       @id @default(cuid())
+  memberId     String
+  membershipId String
+  startDate    DateTime     @db.Date
+  endDate      DateTime     @db.Date
+  daysCount    Int
+  reason       String
+  status       FreezeStatus @default(PENDING)
+  adminNote    String?
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  member     Member     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  reviewedBy User?      @relation("FreezeReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([memberId, status])
+  @@index([status, createdAt])
+  @@map("membership_freeze_requests")
+}

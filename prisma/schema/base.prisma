@@ -117,3 +117,15 @@ enum SessionStatus {
   CANCELLED
   ABSENT
 }
+
+enum AnnouncementPriority {
+  INFO
+  IMPORTANT
+  EVENT
+}
+
+enum FreezeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}

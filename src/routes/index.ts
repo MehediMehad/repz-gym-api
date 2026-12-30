@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import { analyticsRoutes } from '../modules/analytics/analytics.routes';
+import { announcementsRoutes } from '../modules/announcements/announcements.routes';
 import { attendanceRoutes } from '../modules/attendance/attendance.routes';
 import { auditRoutes } from '../modules/audit/audit.routes';
 import { authRoutes } from '../modules/auth/auth.routes';
 import { expensesRoutes } from '../modules/expenses/expenses.routes';
+import { freezeRoutes } from '../modules/freeze/freeze.routes';
 import { healthRoutes } from '../modules/health/health.routes';
 import { memberPortalRoutes } from '../modules/member-portal/member-portal.routes';
 import { membersRoutes } from '../modules/members/members.routes';
@@ -18,6 +20,7 @@ import { trainerPortalRoutes } from '../modules/trainer-portal/trainer-portal.ro
 import { trainersRoutes } from '../modules/trainers/trainers.routes';
 import { usersRoutes } from '../modules/users/users.routes';
 import { workoutsRoutes } from '../modules/workouts/workouts.routes';
+import { workoutLogsRoutes } from '../modules/workout-logs/workout-logs.routes';
 
 const router = Router();
 
@@ -35,7 +38,10 @@ router.use('/attendance', attendanceRoutes);
 router.use('/trainers', trainersRoutes);
 router.use('/schedule', scheduleRoutes);
 router.use('/workouts', workoutsRoutes);
+router.use('/workout-logs', workoutLogsRoutes);
 router.use('/progress', progressRoutes);
+router.use('/announcements', announcementsRoutes);
+router.use('/freeze', freezeRoutes);
 router.use('/expenses', expensesRoutes);
 router.use('/trainer', trainerPortalRoutes);
 router.use('/member', memberPortalRoutes);
