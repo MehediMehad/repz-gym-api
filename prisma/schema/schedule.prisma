@@ -1,0 +1,40 @@
+/// Structured weekly working shifts for each trainer (Asia/Dhaka local time).
+model TrainerAvailability {
+  id          String    @id @default(cuid())
+  trainerId   String
+  dayOfWeek   DayOfWeek
+  startTime   String
+  endTime     String
+  slotMinutes Int       @default(60)
+  maxPerSlot  Int       @default(1)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  trainer Trainer @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+
+  @@index([trainerId, dayOfWeek, isActive])
+  @@map("trainer_availabilities")
+}
+
+/// Booked personal training / coaching session between a Member and Trainer.
+model TrainingSession {
+  id          String        @id @default(cuid())
+  trainerId   String
+  memberId    String
+  sessionDate DateTime      @db.Date
+  startTime   String
+  endTime     String
+  status      SessionStatus @default(PENDING)
+  notes       String?
+  cancelledBy String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  trainer Trainer @relation(fields: [trainerId], references: [id], onDelete: Restrict)
+  member  Member  @relation(fields: [memberId], references: [id], onDelete: Restrict)
+
+  @@index([trainerId, sessionDate, status])
+  @@index([memberId, sessionDate])
+  @@map("training_sessions")
+}

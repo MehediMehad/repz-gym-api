@@ -16,6 +16,8 @@ model Trainer {
   assignedMembers     Member[]
   createdWorkoutPlans WorkoutPlan[]
   assignedWorkouts    MemberWorkoutPlan[]
+  availabilities      TrainerAvailability[]
+  trainingSessions    TrainingSession[]
 
   @@index([isActive])
   @@index([isPublic])
@@ -46,8 +48,9 @@ model Member {
   memberships   Membership[]
   payments      Payment[]
   attendance    AttendanceLog[]
-  workoutPlans  MemberWorkoutPlan[]
-  notifications Notification[]
+  workoutPlans     MemberWorkoutPlan[]
+  trainingSessions TrainingSession[]
+  notifications    Notification[]
 
   @@index([status])
   @@index([trainerId])
