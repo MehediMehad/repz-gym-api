@@ -50,6 +50,7 @@ model Member {
   attendance    AttendanceLog[]
   workoutPlans     MemberWorkoutPlan[]
   trainingSessions TrainingSession[]
+  bodyProgress     BodyProgress[]
   notifications    Notification[]
 
   @@index([status])

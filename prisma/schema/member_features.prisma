@@ -1,0 +1,20 @@
+/// Member weekly/monthly weight, BMI, and body measurement progress records.
+model BodyProgress {
+  id         String   @id @default(cuid())
+  memberId   String
+  recordedAt DateTime @db.Date
+  weightKg   Decimal  @db.Decimal(5, 2)
+  heightCm   Decimal? @db.Decimal(5, 2)
+  bmi        Decimal? @db.Decimal(4, 1)
+  bodyFatPct Decimal? @db.Decimal(4, 1)
+  chestCm    Decimal? @db.Decimal(5, 2)
+  waistCm    Decimal? @db.Decimal(5, 2)
+  armCm      Decimal? @db.Decimal(5, 2)
+  note       String?
+  createdAt  DateTime @default(now())
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId, recordedAt])
+  @@map("body_progress")
+}
