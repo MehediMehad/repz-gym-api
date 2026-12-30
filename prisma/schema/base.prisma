@@ -115,5 +115,5 @@ enum SessionStatus {
   CONFIRMED
   COMPLETED
   CANCELLED
-  NO_SHOW
+  ABSENT
 }
