@@ -24,9 +24,10 @@ model Announcement {
   id          String               @id @default(cuid())
   title       String
   message     String
-  priority    AnnouncementPriority @default(INFO)
-  isPinned    Boolean              @default(false)
-  isActive    Boolean              @default(true)
+  priority       AnnouncementPriority @default(INFO)
+  isPinned       Boolean              @default(false)
+  showOnOverview Boolean              @default(false)
+  isActive       Boolean              @default(true)
   publishedAt DateTime             @default(now())
   expiresAt   DateTime?            @db.Date
   createdById String

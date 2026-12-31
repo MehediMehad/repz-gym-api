@@ -31,6 +31,7 @@ export class AnnouncementsService {
       message: a.message,
       priority: a.priority,
       isPinned: a.isPinned,
+      showOnOverview: a.showOnOverview,
       isActive: a.isActive,
       publishedAt: a.publishedAt,
       expiresAt: a.expiresAt ? formatDateOnly(a.expiresAt) : null,
@@ -45,6 +46,7 @@ export class AnnouncementsService {
         message: input.message,
         priority: input.priority,
         isPinned: input.isPinned,
+        showOnOverview: input.showOnOverview,
         isActive: input.isActive,
         expiresAt: input.expiresAt ? parseDateOnly(input.expiresAt) : null,
         createdById: actor.id,
@@ -83,6 +85,7 @@ export class AnnouncementsService {
         ...(input.message !== undefined ? { message: input.message } : {}),
         ...(input.priority !== undefined ? { priority: input.priority } : {}),
         ...(input.isPinned !== undefined ? { isPinned: input.isPinned } : {}),
+        ...(input.showOnOverview !== undefined ? { showOnOverview: input.showOnOverview } : {}),
         ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
         ...(input.expiresAt !== undefined
           ? { expiresAt: input.expiresAt ? parseDateOnly(input.expiresAt) : null }
