@@ -4,6 +4,7 @@ import { announcementsRoutes } from '../modules/announcements/announcements.rout
 import { attendanceRoutes } from '../modules/attendance/attendance.routes';
 import { auditRoutes } from '../modules/audit/audit.routes';
 import { authRoutes } from '../modules/auth/auth.routes';
+import { dietsRoutes } from '../modules/diets/diets.routes';
 import { expensesRoutes } from '../modules/expenses/expenses.routes';
 import { freezeRoutes } from '../modules/freeze/freeze.routes';
 import { healthRoutes } from '../modules/health/health.routes';
@@ -39,6 +40,7 @@ router.use('/trainers', trainersRoutes);
 router.use('/schedule', scheduleRoutes);
 router.use('/workouts', workoutsRoutes);
 router.use('/workout-logs', workoutLogsRoutes);
+router.use('/diets', dietsRoutes);
 router.use('/progress', progressRoutes);
 router.use('/announcements', announcementsRoutes);
 router.use('/freeze', freezeRoutes);

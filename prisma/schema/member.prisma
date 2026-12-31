@@ -16,6 +16,8 @@ model Trainer {
   assignedMembers     Member[]
   createdWorkoutPlans WorkoutPlan[]
   assignedWorkouts    MemberWorkoutPlan[]
+  createdDietPlans    DietPlan[]
+  assignedDietPlans   MemberDietPlan[]
   availabilities      TrainerAvailability[]
   trainingSessions    TrainingSession[]
 
@@ -49,6 +51,7 @@ model Member {
   payments      Payment[]
   attendance    AttendanceLog[]
   workoutPlans     MemberWorkoutPlan[]
+  dietPlans        MemberDietPlan[]
   trainingSessions TrainingSession[]
   bodyProgress     BodyProgress[]
   workoutLogs      WorkoutLog[]

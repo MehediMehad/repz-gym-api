@@ -84,3 +84,47 @@ model MembershipFreezeRequest {
   @@index([status, createdAt])
   @@map("membership_freeze_requests")
 }
+
+/// Reusable diet / meal plan template with structured meals JSON.
+model DietPlan {
+  id                 String   @id @default(cuid())
+  title              String
+  goal               String?
+  dailyCalories      Int?
+  waterLiters        Decimal? @db.Decimal(3, 1)
+  description        String?
+  meals              Json
+  createdByTrainerId String?
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  createdByTrainer Trainer?         @relation(fields: [createdByTrainerId], references: [id], onDelete: SetNull)
+  assignments      MemberDietPlan[]
+
+  @@index([createdByTrainerId])
+  @@index([isActive])
+  @@map("diet_plans")
+}
+
+/// Active or historical assignment of a diet plan to a member.
+model MemberDietPlan {
+  id                  String    @id @default(cuid())
+  memberId            String
+  dietPlanId          String
+  assignedByTrainerId String?
+  notes               String?
+  startDate           DateTime  @default(now())
+  endDate             DateTime?
+  isActive            Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  member            Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  dietPlan          DietPlan @relation(fields: [dietPlanId], references: [id], onDelete: Restrict)
+  assignedByTrainer Trainer? @relation(fields: [assignedByTrainerId], references: [id], onDelete: SetNull)
+
+  @@index([memberId, isActive])
+  @@index([dietPlanId])
+  @@map("member_diet_plans")
+}
