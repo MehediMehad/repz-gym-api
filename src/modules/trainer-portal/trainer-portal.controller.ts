@@ -17,4 +17,9 @@ export class TrainerPortalController {
     );
     return ApiResponse.success(res, { assignment: data }, 'Progress note updated');
   });
+
+  static updateProfile = asyncHandler(async (req: Request, res: Response) => {
+    const trainer = await TrainerPortalService.updateProfile(req.user!.id, req.body);
+    return ApiResponse.success(res, { trainer }, 'Profile updated');
+  });
 }

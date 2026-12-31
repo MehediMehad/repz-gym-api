@@ -1,5 +1,6 @@
 import { prisma } from '../../config/database';
 import { AppError } from '../../utils/AppError';
+import type { UpdateTrainerSelfProfileInput } from './trainer-portal.schema';
 
 export class TrainerPortalService {
   private static async getOwnTrainer(userId: string) {
@@ -43,7 +44,11 @@ export class TrainerPortalService {
       trainer: {
         id: trainer.id,
         fullName: trainer.user.fullName,
+        email: trainer.user.email,
+        phone: trainer.user.phone,
         specialization: trainer.specialization,
+        bio: trainer.bio,
+        experienceYrs: trainer.experienceYrs,
         schedule: trainer.schedule,
       },
       members: members.map((m) => ({
@@ -92,5 +97,41 @@ export class TrainerPortalService {
       data: { notes },
       select: { id: true, notes: true, updatedAt: true },
     });
+  }
+
+  static async updateProfile(userId: string, input: UpdateTrainerSelfProfileInput) {
+    const trainer = await this.getOwnTrainer(userId);
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (input.fullName !== undefined) {
+        await tx.user.update({
+          where: { id: userId },
+          data: { fullName: input.fullName },
+        });
+      }
+
+      return tx.trainer.update({
+        where: { id: trainer.id },
+        data: {
+          ...(input.specialization !== undefined ? { specialization: input.specialization } : {}),
+          ...(input.bio !== undefined ? { bio: input.bio } : {}),
+          ...(input.experienceYrs !== undefined ? { experienceYrs: input.experienceYrs } : {}),
+        },
+        include: {
+          user: { select: { fullName: true, email: true, phone: true } },
+        },
+      });
+    });
+
+    return {
+      id: updated.id,
+      fullName: updated.user.fullName,
+      email: updated.user.email,
+      phone: updated.user.phone,
+      specialization: updated.specialization,
+      bio: updated.bio,
+      experienceYrs: updated.experienceYrs,
+      schedule: updated.schedule,
+    };
   }
 }
