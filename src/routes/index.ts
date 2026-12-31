@@ -8,6 +8,7 @@ import { dietsRoutes } from '../modules/diets/diets.routes';
 import { expensesRoutes } from '../modules/expenses/expenses.routes';
 import { freezeRoutes } from '../modules/freeze/freeze.routes';
 import { healthRoutes } from '../modules/health/health.routes';
+import { memberExpensesRoutes } from '../modules/member-expenses/member-expenses.routes';
 import { memberPortalRoutes } from '../modules/member-portal/member-portal.routes';
 import { membersRoutes } from '../modules/members/members.routes';
 import { membershipsRoutes } from '../modules/memberships/memberships.routes';
@@ -47,6 +48,7 @@ router.use('/freeze', freezeRoutes);
 router.use('/expenses', expensesRoutes);
 router.use('/trainer', trainerPortalRoutes);
 router.use('/member', memberPortalRoutes);
+router.use('/member-expenses', memberExpensesRoutes);
 router.use('/audit-logs', auditRoutes);
 
 export const apiRoutes = router;

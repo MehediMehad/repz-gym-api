@@ -56,6 +56,7 @@ model Member {
   bodyProgress     BodyProgress[]
   workoutLogs      WorkoutLog[]
   freezeRequests   MembershipFreezeRequest[]
+  personalExpenses MemberExpense[]
   notifications    Notification[]
 
   @@index([status])

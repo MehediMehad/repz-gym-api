@@ -129,3 +129,12 @@ enum FreezeStatus {
   APPROVED
   REJECTED
 }
+
+enum MemberExpenseCategory {
+  GYM_FEE
+  SUPPLEMENTS
+  DIET_FOOD
+  GEAR
+  TRANSPORT
+  OTHER
+}

@@ -128,3 +128,22 @@ model MemberDietPlan {
   @@index([dietPlanId])
   @@map("member_diet_plans")
 }
+
+/// Personal fitness expense tracked by a member (isolated from gym admin expenses).
+model MemberExpense {
+  id          String                @id @default(cuid())
+  memberId    String
+  title       String
+  category    MemberExpenseCategory @default(OTHER)
+  amount      Decimal               @db.Decimal(10, 2)
+  expenseDate DateTime              @db.Date
+  note        String?
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([memberId, expenseDate])
+  @@index([memberId, category])
+  @@map("member_expenses")
+}
