@@ -1,11 +1,15 @@
-import { MemberStatus, MembershipStatus, Prisma, UserRole } from '@prisma/client';
+import { FreezeStatus, MemberStatus, MembershipStatus, Prisma, UserRole } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { AppError } from '../../utils/AppError';
 import { generateMemberCode, generateQrToken } from '../../utils/codes';
 import { generateTemporaryPassword, hashPassword } from '../../utils/password';
 import { AuditService } from '../audit/audit.service';
 import { emitMemberRegistered, resolveOwnerEmail } from '../automation/n8n.webhook';
-import type { CreateMemberInput, UpdateMemberInput } from './members.schema';
+import type {
+  CreateMemberInput,
+  InactiveMembersListQuery,
+  UpdateMemberInput,
+} from './members.schema';
 
 export interface ListMembersParams {
   page: number;
@@ -437,5 +441,195 @@ export class MembersService {
     });
 
     return updated;
+  }
+
+  static async listInactive(query: InactiveMembersListQuery) {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const toDhakaDateKey = (date: Date): Date => {
+      const formatter = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Dhaka',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      });
+      return new Date(`${formatter.format(date)}T00:00:00.000Z`);
+    };
+
+    const todayDhaka = toDhakaDateKey(new Date());
+    const inactiveCutoff = new Date(todayDhaka.getTime() - query.days * DAY_MS);
+
+    const members = await prisma.member.findMany({
+      where: {
+        archivedAt: null,
+        status: { in: [MemberStatus.ACTIVE, MemberStatus.EXPIRED] },
+        OR: [
+          { lastCheckInAt: { lte: inactiveCutoff } },
+          { lastCheckInAt: null, joiningDate: { lte: inactiveCutoff } },
+        ],
+      },
+      select: {
+        id: true,
+        memberCode: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        status: true,
+        joiningDate: true,
+        lastCheckInAt: true,
+        trainer: {
+          select: {
+            user: { select: { fullName: true } },
+          },
+        },
+        memberships: {
+          orderBy: { expiryDate: 'desc' },
+          take: 1,
+          select: {
+            status: true,
+            plan: { select: { name: true } },
+          },
+        },
+        freezeRequests: {
+          where: {
+            status: FreezeStatus.APPROVED,
+            startDate: { lte: todayDhaka },
+            endDate: { gte: todayDhaka },
+          },
+          select: { id: true },
+          take: 1,
+        },
+      },
+    });
+
+    const baseList = members
+      .map((m) => {
+        const latestMembership = m.memberships[0];
+        if (latestMembership && latestMembership.status === MembershipStatus.CANCELLED) {
+          return null;
+        }
+        if (m.freezeRequests.length > 0) {
+          return null;
+        }
+
+        const refDate = m.lastCheckInAt ?? m.joiningDate;
+        const refDay = toDhakaDateKey(refDate);
+        const daysInactive = Math.round((todayDhaka.getTime() - refDay.getTime()) / DAY_MS);
+
+        if (daysInactive < query.days) return null;
+        if (m.status === MemberStatus.EXPIRED && (daysInactive < 30 || daysInactive > 90)) {
+          return null;
+        }
+
+        const inactivityBucket: 'GENTLE_7D' | 'CHECKIN_14D' | 'WINBACK_30D' =
+          daysInactive >= 30 ? 'WINBACK_30D' : daysInactive >= 14 ? 'CHECKIN_14D' : 'GENTLE_7D';
+
+        return {
+          id: m.id,
+          memberCode: m.memberCode,
+          fullName: m.fullName,
+          phone: m.phone,
+          email: m.email,
+          status: m.status,
+          planName: latestMembership?.plan.name ?? null,
+          trainerName: m.trainer?.user.fullName ?? null,
+          lastCheckInDate: m.lastCheckInAt ? refDay.toISOString().slice(0, 10) : null,
+          daysInactive,
+          inactivityBucket,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+      .sort((a, b) => b.daysInactive - a.daysInactive);
+
+    const memberIds = baseList.map((m) => m.id);
+    const notifications =
+      memberIds.length > 0
+        ? await prisma.notification.findMany({
+            where: {
+              memberId: { in: memberIds },
+              templateKey: { in: ['MEMBER_INACTIVE_RECOVERY_V1', 'MEMBER_WINBACK_V1'] },
+            },
+            orderBy: { createdAt: 'desc' },
+            select: {
+              memberId: true,
+              status: true,
+              templateKey: true,
+              recipient: true,
+              sentAt: true,
+              createdAt: true,
+              errorMessage: true,
+              payload: true,
+            },
+          })
+        : [];
+
+    const latestByMember = new Map<string, (typeof notifications)[number]>();
+    for (const n of notifications) {
+      if (n.memberId && !latestByMember.has(n.memberId)) {
+        latestByMember.set(n.memberId, n);
+      }
+    }
+
+    const enriched = baseList.map((item) => {
+      const notif = latestByMember.get(item.id);
+      if (!notif) {
+        return { ...item, lastRecoveryEmail: null };
+      }
+      const p =
+        notif.payload && typeof notif.payload === 'object' && !Array.isArray(notif.payload)
+          ? (notif.payload as Record<string, unknown>)
+          : {};
+      return {
+        ...item,
+        lastRecoveryEmail: {
+          status: notif.status,
+          templateKey: notif.templateKey,
+          recipient: notif.recipient,
+          sentAt: notif.sentAt ? notif.sentAt.toISOString() : notif.createdAt.toISOString(),
+          errorMessage: notif.errorMessage,
+          subject: typeof p.subject === 'string' ? p.subject : null,
+          bucket: typeof p.bucket === 'string' ? p.bucket : item.inactivityBucket,
+          bodyPreview: typeof p.bodyPreview === 'string' ? p.bodyPreview : null,
+        },
+      };
+    });
+
+    const summary = {
+      totalInactive: enriched.length,
+      gentle7d: enriched.filter((i) => i.inactivityBucket === 'GENTLE_7D').length,
+      checkin14d: enriched.filter((i) => i.inactivityBucket === 'CHECKIN_14D').length,
+      winback30d: enriched.filter((i) => i.inactivityBucket === 'WINBACK_30D').length,
+      emailsSent: enriched.filter((i) => i.lastRecoveryEmail?.status === 'SENT').length,
+      emailsFailed: enriched.filter((i) => i.lastRecoveryEmail?.status === 'FAILED').length,
+    };
+
+    const q = query.search?.trim().toLowerCase() ?? '';
+    const filtered = enriched.filter((item) => {
+      if (query.bucket !== 'ALL' && item.inactivityBucket !== query.bucket) return false;
+      if (query.mailStatus === 'SENT' && item.lastRecoveryEmail?.status !== 'SENT') return false;
+      if (query.mailStatus === 'FAILED' && item.lastRecoveryEmail?.status !== 'FAILED')
+        return false;
+      if (query.mailStatus === 'NOT_SENT' && item.lastRecoveryEmail !== null) return false;
+      if (q) {
+        const hay = `${item.fullName} ${item.memberCode} ${item.phone} ${item.email}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / query.limit));
+    const safePage = Math.min(Math.max(1, query.page), totalPages);
+    const start = (safePage - 1) * query.limit;
+
+    return {
+      summary,
+      items: filtered.slice(start, start + query.limit),
+      pagination: {
+        page: safePage,
+        limit: query.limit,
+        total,
+        totalPages,
+      },
+    };
   }
 }

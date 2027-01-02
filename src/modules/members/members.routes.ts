@@ -4,13 +4,24 @@ import { authenticate } from '../../middlewares/authenticate';
 import { authorize } from '../../middlewares/authorize';
 import { validate } from '../../middlewares/validate';
 import { MembersController } from './members.controller';
-import { createMemberSchema, memberIdParamSchema, updateMemberSchema } from './members.schema';
+import {
+  createMemberSchema,
+  inactiveMembersListQuerySchema,
+  memberIdParamSchema,
+  updateMemberSchema,
+} from './members.schema';
 
 const router = Router();
 
 router.use(authenticate);
 
 router.get('/', authorize(UserRole.OWNER, UserRole.MANAGER), MembersController.list);
+router.get(
+  '/inactive',
+  authorize(UserRole.OWNER, UserRole.MANAGER),
+  validate({ query: inactiveMembersListQuerySchema }),
+  MembersController.listInactive
+);
 router.get(
   '/:id',
   authorize(UserRole.OWNER, UserRole.MANAGER),

@@ -67,5 +67,15 @@ export const memberIdParamSchema = z.object({
   id: z.string().trim().min(1),
 });
 
+export const inactiveMembersListQuerySchema = z.object({
+  days: z.coerce.number().int().min(3).max(90).default(7),
+  bucket: z.enum(['ALL', 'GENTLE_7D', 'CHECKIN_14D', 'WINBACK_30D']).default('ALL'),
+  mailStatus: z.enum(['ALL', 'SENT', 'FAILED', 'NOT_SENT']).default('ALL'),
+  search: z.string().trim().max(120).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
 export type CreateMemberInput = z.infer<typeof createMemberSchema>;
 export type UpdateMemberInput = z.infer<typeof updateMemberSchema>;
+export type InactiveMembersListQuery = z.infer<typeof inactiveMembersListQuerySchema>;

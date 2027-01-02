@@ -2,6 +2,7 @@ import { MemberStatus } from '@prisma/client';
 import { Request, Response } from 'express';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { asyncHandler } from '../../utils/asyncHandler';
+import type { InactiveMembersListQuery } from './members.schema';
 import { MembersService } from './members.service';
 
 const validStatuses = new Set<string>(Object.values(MemberStatus));
@@ -24,6 +25,12 @@ export class MembersController {
     });
 
     return ApiResponse.success(res, result, 'Members retrieved');
+  });
+
+  static listInactive = asyncHandler(async (req: Request, res: Response) => {
+    const query = req.query as unknown as InactiveMembersListQuery;
+    const result = await MembersService.listInactive(query);
+    return ApiResponse.success(res, result, 'Inactive members retrieved');
   });
 
   static getById = asyncHandler(async (req: Request, res: Response) => {
