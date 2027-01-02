@@ -4,6 +4,7 @@ import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
 
 const WEBHOOK_TIMEOUT_MS = 8000;
+const UNIFIED_EVENTS_PATH = 'repz/member-events';
 
 /**
  * Resolves the gym owner's alert email (GymSettings.email first, fallback to active OWNER user).
@@ -63,4 +64,85 @@ export function triggerN8nWebhook(path: string, payload: Record<string, unknown>
       clearTimeout(timer);
     }
   })();
+}
+
+export interface MemberRegisteredEventInput {
+  source: 'PUBLIC_JOIN' | 'ADMIN_PANEL';
+  member: {
+    id: string;
+    memberCode: string;
+    fullName: string;
+    phone: string;
+    email: string;
+    status: string;
+  };
+  plan: {
+    name: string;
+    durationDays: number;
+    price: number;
+  };
+  hasPendingPayment: boolean;
+  ownerEmail: string | null;
+}
+
+export function emitMemberRegistered(input: MemberRegisteredEventInput): void {
+  triggerN8nWebhook(UNIFIED_EVENTS_PATH, {
+    eventId: `evt_mem_reg_${input.member.id}`,
+    eventType: 'member.registered',
+    occurredAt: new Date().toISOString(),
+    source: input.source,
+    data: {
+      member: input.member,
+      plan: input.plan,
+      hasPendingPayment: input.hasPendingPayment,
+      gym: {
+        name: 'Repz Gym',
+        ownerEmail: input.ownerEmail,
+        portalUrl: `${env.frontendUrl}/login`,
+        adminUrl: `${env.frontendUrl}/admin/members`,
+      },
+    },
+  });
+}
+
+export interface PaymentSubmittedEventInput {
+  source: 'PUBLIC_JOIN' | 'MEMBER_RENEWAL' | 'ADMIN_MANUAL';
+  payment: {
+    id: string;
+    method: string;
+    senderNumber: string | null;
+    receiverNumber: string | null;
+    amount: number;
+    trxId: string | null;
+    note: string | null;
+  };
+  member: {
+    id: string;
+    memberCode: string;
+    fullName: string;
+    phone: string;
+  };
+  planName: string;
+  ownerEmail: string | null;
+}
+
+export function emitPaymentSubmitted(input: PaymentSubmittedEventInput): void {
+  triggerN8nWebhook(UNIFIED_EVENTS_PATH, {
+    eventId: `evt_pay_sub_${input.payment.id}`,
+    eventType: 'payment.submitted',
+    occurredAt: new Date().toISOString(),
+    source: input.source,
+    data: {
+      payment: input.payment,
+      member: input.member,
+      plan: {
+        name: input.planName,
+      },
+      gym: {
+        name: 'Repz Gym',
+        ownerEmail: input.ownerEmail,
+        paymentsUrl: `${env.frontendUrl}/admin/payments`,
+      },
+    },
+  });
 }

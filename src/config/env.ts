@@ -7,6 +7,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().max(65535).default(5000),
   CORS_ORIGIN: z.string().default('https://repz-gym-web.vercel.app'),
+  FRONTEND_URL: z.string().url().default('https://repz-gym-web.vercel.app'),
   DATABASE_URL: z.string().min(1).optional(),
   DIRECT_URL: z.string().min(1).optional(),
   JWT_ACCESS_SECRET: z.string().min(16).optional(),
@@ -43,6 +44,13 @@ const allowedOrigins = parsed.data.CORS_ORIGIN.split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+if (isProduction && allowedOrigins.includes('*')) {
+  console.error(
+    'Invalid environment configuration: CORS_ORIGIN must not contain "*" when credentials are enabled in production.'
+  );
+  process.exit(1);
+}
+
 const cookieSecure = parsed.data.COOKIE_SECURE ?? isProduction;
 const cookieSameSite = parsed.data.COOKIE_SAME_SITE ?? (cookieSecure ? 'none' : 'lax');
 
@@ -51,10 +59,11 @@ export const env = {
   isProduction,
   isDevelopment: parsed.data.NODE_ENV === 'development',
   allowedOrigins,
+  frontendUrl: parsed.data.FRONTEND_URL.replace(/\/+$/, ''),
   jwtAccessSecret: parsed.data.JWT_ACCESS_SECRET ?? 'dev-only-change-jwt-access-secret-in-env',
   cookieSecure,
   cookieSameSite,
-  n8nApiSecret: parsed.data.N8N_API_SECRET ?? parsed.data.N8N_WEBHOOK_SECRET ?? null,
+  n8nApiSecret: parsed.data.N8N_WEBHOOK_SECRET ?? parsed.data.N8N_API_SECRET ?? null,
   n8nWebhookBaseUrl: parsed.data.N8N_WEBHOOK_BASE_URL
     ? parsed.data.N8N_WEBHOOK_BASE_URL.replace(/\/+$/, '')
     : null,

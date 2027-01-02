@@ -20,7 +20,7 @@ const notificationItemSchema = z.object({
   status: z.nativeEnum(NotificationStatus),
   dedupeKey: z.string().trim().min(1).max(200).nullable().optional(),
   errorMessage: z.string().max(1000).nullable().optional(),
-  sentAt: z.string().datetime().nullable().optional(),
+  sentAt: z.string().datetime({ offset: true }).nullable().optional(),
   payload: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 

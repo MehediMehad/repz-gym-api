@@ -14,7 +14,7 @@ import { generateReceiptNumber } from '../../utils/codes';
 import { generateTemporaryPassword, hashPassword } from '../../utils/password';
 import { normalizeBdPhone, normalizeTrxId } from '../../utils/phone';
 import { AuditService } from '../audit/audit.service';
-import { resolveOwnerEmail, triggerN8nWebhook } from '../automation/n8n.webhook';
+import { emitPaymentSubmitted, resolveOwnerEmail } from '../automation/n8n.webhook';
 import type { ManualPaymentInput } from './payments.schema';
 
 export interface ListPaymentsParams {
@@ -245,36 +245,25 @@ export class PaymentsService {
     });
 
     const ownerEmail = await resolveOwnerEmail();
-    triggerN8nWebhook('repz/member-events', {
-      eventId: `evt_pay_sub_${payment.id}`,
-      eventType: 'payment.submitted',
-      occurredAt: new Date().toISOString(),
+    emitPaymentSubmitted({
       source: 'ADMIN_MANUAL',
-      data: {
-        payment: {
-          id: payment.id,
-          method: payment.paymentMethod,
-          senderNumber: payment.senderNumber,
-          receiverNumber: payment.receiverNumber,
-          amount: Number(payment.amount),
-          trxId: payment.trxId,
-          note: payment.note,
-        },
-        member: {
-          id: payment.member.id,
-          memberCode: payment.member.memberCode,
-          fullName: payment.member.fullName,
-          phone: payment.member.phone,
-        },
-        plan: {
-          name: payment.membership?.plan.name ?? '—',
-        },
-        gym: {
-          name: 'Repz Gym',
-          ownerEmail,
-          paymentsUrl: 'https://repz-gym-web.vercel.app/admin/payments',
-        },
+      payment: {
+        id: payment.id,
+        method: payment.paymentMethod,
+        senderNumber: payment.senderNumber,
+        receiverNumber: payment.receiverNumber,
+        amount: Number(payment.amount),
+        trxId: payment.trxId,
+        note: payment.note,
       },
+      member: {
+        id: payment.member.id,
+        memberCode: payment.member.memberCode,
+        fullName: payment.member.fullName,
+        phone: payment.member.phone,
+      },
+      planName: payment.membership?.plan.name ?? '—',
+      ownerEmail,
     });
 
     return serializePayment(payment);
@@ -290,8 +279,28 @@ export class PaymentsService {
   ) {
     const receiptNumber = generateReceiptNumber();
     const verifiedAt = new Date();
-    const tempPassword = generateTemporaryPassword();
-    const tempPasswordHash = await hashPassword(tempPassword);
+
+    // Only hash a temporary password when the member genuinely needs a new portal User account.
+    const preCheck = await prisma.payment.findUnique({
+      where: { id },
+      select: { member: { select: { userId: true, email: true } } },
+    });
+    if (!preCheck) {
+      throw AppError.notFound('Payment not found.');
+    }
+
+    let tempPassword: string | null = null;
+    let tempPasswordHash: string | null = null;
+    if (!preCheck.member.userId) {
+      const existingUser = await prisma.user.findUnique({
+        where: { email: preCheck.member.email },
+        select: { id: true },
+      });
+      if (!existingUser) {
+        tempPassword = generateTemporaryPassword();
+        tempPasswordHash = await hashPassword(tempPassword);
+      }
+    }
 
     const { updated, portalCredentials } = await prisma.$transaction(async (tx) => {
       const existing = await tx.payment.findUnique({
@@ -380,12 +389,14 @@ export class PaymentsService {
         if (existingUser) {
           linkedUserId = existingUser.id;
         } else {
+          const passwordToUse = tempPassword ?? generateTemporaryPassword();
+          const hashToUse = tempPasswordHash ?? (await hashPassword(passwordToUse));
           const createdUser = await tx.user.create({
             data: {
               fullName: existing.member.fullName,
               email: existing.member.email,
               phone: existing.member.phone,
-              passwordHash: tempPasswordHash,
+              passwordHash: hashToUse,
               role: UserRole.MEMBER,
               isActive: true,
             },
@@ -394,7 +405,7 @@ export class PaymentsService {
           linkedUserId = createdUser.id;
           provisionedCredentials = {
             email: createdUser.email,
-            temporaryPassword: tempPassword,
+            temporaryPassword: passwordToUse,
           };
         }
       }

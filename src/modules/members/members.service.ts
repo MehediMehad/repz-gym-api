@@ -4,7 +4,7 @@ import { AppError } from '../../utils/AppError';
 import { generateMemberCode, generateQrToken } from '../../utils/codes';
 import { generateTemporaryPassword, hashPassword } from '../../utils/password';
 import { AuditService } from '../audit/audit.service';
-import { resolveOwnerEmail, triggerN8nWebhook } from '../automation/n8n.webhook';
+import { emitMemberRegistered, resolveOwnerEmail } from '../automation/n8n.webhook';
 import type { CreateMemberInput, UpdateMemberInput } from './members.schema';
 
 export interface ListMembersParams {
@@ -260,33 +260,23 @@ export class MembersService {
     });
 
     const ownerEmail = await resolveOwnerEmail();
-    triggerN8nWebhook('repz/member-events', {
-      eventId: `evt_mem_reg_${member.id}`,
-      eventType: 'member.registered',
-      occurredAt: new Date().toISOString(),
+    emitMemberRegistered({
       source: 'ADMIN_PANEL',
-      data: {
-        member: {
-          id: member.id,
-          memberCode: member.memberCode,
-          fullName: member.fullName,
-          phone: member.phone,
-          email: member.email,
-          status: member.status,
-        },
-        plan: result.selectedPlan ?? {
-          name: 'Pending Selection',
-          durationDays: 0,
-          price: 0,
-        },
-        hasPendingPayment: false,
-        gym: {
-          name: 'Repz Gym',
-          ownerEmail,
-          portalUrl: 'https://repz-gym-web.vercel.app/login',
-          adminUrl: 'https://repz-gym-web.vercel.app/admin/members',
-        },
+      member: {
+        id: member.id,
+        memberCode: member.memberCode,
+        fullName: member.fullName,
+        phone: member.phone,
+        email: member.email,
+        status: member.status,
       },
+      plan: result.selectedPlan ?? {
+        name: 'Pending Selection',
+        durationDays: 0,
+        price: 0,
+      },
+      hasPendingPayment: false,
+      ownerEmail,
     });
 
     return member;

@@ -45,6 +45,18 @@ export function errorHandler(
     if (err.code === 'P2025') {
       return ApiResponse.error(res, 'Requested record was not found.', 404, undefined, requestId);
     }
+    if (err.code === 'P2003') {
+      return ApiResponse.error(
+        res,
+        'Operation failed because a related record is missing or still in use.',
+        409,
+        env.isDevelopment ? err.meta : undefined,
+        requestId
+      );
+    }
+    if (err.code === 'P2023') {
+      return ApiResponse.error(res, 'Invalid identifier format.', 400, undefined, requestId);
+    }
   }
 
   if (err instanceof SyntaxError && 'body' in err) {

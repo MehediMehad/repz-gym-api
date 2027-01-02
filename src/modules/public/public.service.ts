@@ -11,7 +11,11 @@ import { AppError } from '../../utils/AppError';
 import { generateMemberCode, generateQrToken } from '../../utils/codes';
 import { normalizeBdPhone, normalizeTrxId } from '../../utils/phone';
 import { AuditService } from '../audit/audit.service';
-import { resolveOwnerEmail, triggerN8nWebhook } from '../automation/n8n.webhook';
+import {
+  emitMemberRegistered,
+  emitPaymentSubmitted,
+  resolveOwnerEmail,
+} from '../automation/n8n.webhook';
 import type { PublicJoinInput } from './public.schema';
 
 export class PublicService {
@@ -307,66 +311,45 @@ export class PublicService {
     });
 
     const ownerEmail = await resolveOwnerEmail();
-    triggerN8nWebhook('repz/member-events', {
-      eventId: `evt_mem_reg_${result.member.id}`,
-      eventType: 'member.registered',
-      occurredAt: new Date().toISOString(),
+    emitMemberRegistered({
       source: 'PUBLIC_JOIN',
-      data: {
+      member: {
+        id: result.member.id,
+        memberCode: result.member.memberCode,
+        fullName: result.member.fullName,
+        phone: input.phone,
+        email: input.email,
+        status: result.member.status,
+      },
+      plan: {
+        name: plan.name,
+        durationDays: plan.durationDays,
+        price: Number(plan.price),
+      },
+      hasPendingPayment: Boolean(result.paymentSummary),
+      ownerEmail,
+    });
+
+    if (result.paymentSummary) {
+      emitPaymentSubmitted({
+        source: 'PUBLIC_JOIN',
+        payment: {
+          id: result.paymentSummary.id,
+          method: result.paymentSummary.method,
+          senderNumber: result.paymentSummary.senderNumber,
+          receiverNumber: result.paymentSummary.receiverNumber,
+          amount: result.paymentSummary.amount,
+          trxId: result.paymentSummary.trxId,
+          note: input.note ?? null,
+        },
         member: {
           id: result.member.id,
           memberCode: result.member.memberCode,
           fullName: result.member.fullName,
           phone: input.phone,
-          email: input.email,
-          status: result.member.status,
         },
-        plan: {
-          name: plan.name,
-          durationDays: plan.durationDays,
-          price: Number(plan.price),
-        },
-        hasPendingPayment: Boolean(result.paymentSummary),
-        gym: {
-          name: 'Repz Gym',
-          ownerEmail,
-          portalUrl: 'https://repz-gym-web.vercel.app/login',
-          adminUrl: 'https://repz-gym-web.vercel.app/admin/members',
-        },
-      },
-    });
-
-    if (result.paymentSummary) {
-      triggerN8nWebhook('repz/member-events', {
-        eventId: `evt_pay_sub_${result.paymentSummary.id}`,
-        eventType: 'payment.submitted',
-        occurredAt: new Date().toISOString(),
-        source: 'PUBLIC_JOIN',
-        data: {
-          payment: {
-            id: result.paymentSummary.id,
-            method: result.paymentSummary.method,
-            senderNumber: result.paymentSummary.senderNumber,
-            receiverNumber: result.paymentSummary.receiverNumber,
-            amount: result.paymentSummary.amount,
-            trxId: result.paymentSummary.trxId,
-            note: input.note ?? null,
-          },
-          member: {
-            id: result.member.id,
-            memberCode: result.member.memberCode,
-            fullName: result.member.fullName,
-            phone: input.phone,
-          },
-          plan: {
-            name: plan.name,
-          },
-          gym: {
-            name: 'Repz Gym',
-            ownerEmail,
-            paymentsUrl: 'https://repz-gym-web.vercel.app/admin/payments',
-          },
-        },
+        planName: plan.name,
+        ownerEmail,
       });
     }
 
