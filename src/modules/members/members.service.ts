@@ -520,8 +520,14 @@ export class MembersService {
           return null;
         }
 
-        const inactivityBucket: 'GENTLE_7D' | 'CHECKIN_14D' | 'WINBACK_30D' =
-          daysInactive >= 30 ? 'WINBACK_30D' : daysInactive >= 14 ? 'CHECKIN_14D' : 'GENTLE_7D';
+        const inactivityBucket: 'GENTLE_3D' | 'GENTLE_7D' | 'CHECKIN_14D' | 'WINBACK_30D' =
+          daysInactive >= 30
+            ? 'WINBACK_30D'
+            : daysInactive >= 14
+              ? 'CHECKIN_14D'
+              : daysInactive >= 7
+                ? 'GENTLE_7D'
+                : 'GENTLE_3D';
 
         return {
           id: m.id,
@@ -595,6 +601,7 @@ export class MembersService {
 
     const summary = {
       totalInactive: enriched.length,
+      gentle3d: enriched.filter((i) => i.inactivityBucket === 'GENTLE_3D').length,
       gentle7d: enriched.filter((i) => i.inactivityBucket === 'GENTLE_7D').length,
       checkin14d: enriched.filter((i) => i.inactivityBucket === 'CHECKIN_14D').length,
       winback30d: enriched.filter((i) => i.inactivityBucket === 'WINBACK_30D').length,

@@ -591,8 +591,14 @@ export class AutomationService {
           return null;
         }
 
-        const bucket: 'GENTLE_7D' | 'CHECKIN_14D' | 'WINBACK_30D' =
-          daysInactive >= 30 ? 'WINBACK_30D' : daysInactive >= 14 ? 'CHECKIN_14D' : 'GENTLE_7D';
+        const bucket: 'GENTLE_3D' | 'GENTLE_7D' | 'CHECKIN_14D' | 'WINBACK_30D' =
+          daysInactive >= 30
+            ? 'WINBACK_30D'
+            : daysInactive >= 14
+              ? 'CHECKIN_14D'
+              : daysInactive >= 7
+                ? 'GENTLE_7D'
+                : 'GENTLE_3D';
 
         const actionUrl =
           bucket === 'WINBACK_30D'

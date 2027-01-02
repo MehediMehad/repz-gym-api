@@ -16,7 +16,7 @@ export const duePaymentsQuerySchema = z.object({
 });
 
 export const inactiveMembersQuerySchema = z.object({
-  days: z.coerce.number().int().min(3).max(90).default(7),
+  days: z.coerce.number().int().min(3).max(90).default(3),
   cooldownDays: z.coerce.number().int().min(1).max(30).default(7),
   ownerAlertDays: z.coerce.number().int().min(7).max(90).default(14),
 });
