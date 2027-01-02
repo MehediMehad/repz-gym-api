@@ -3,6 +3,7 @@ import { ApiResponse } from '../../utils/ApiResponse';
 import { asyncHandler } from '../../utils/asyncHandler';
 import type {
   DuePaymentsQuery,
+  InactiveMembersQuery,
   ListAutomationLogsQuery,
   SaveAutomationLogsInput,
 } from './automation.schema';
@@ -37,5 +38,11 @@ export class AutomationController {
     const query = req.query as unknown as DuePaymentsQuery;
     const data = await AutomationService.getDuePayments(query);
     ApiResponse.success(res, data, 'Due and pending payment reminders fetched.');
+  });
+
+  static inactiveMembers = asyncHandler(async (req: Request, res: Response) => {
+    const query = req.query as unknown as InactiveMembersQuery;
+    const data = await AutomationService.getInactiveMembers(query);
+    ApiResponse.success(res, data, 'Inactive members fetched.');
   });
 }

@@ -1,8 +1,15 @@
-import { MembershipStatus, Prisma, VerificationStatus } from '@prisma/client';
+import {
+  FreezeStatus,
+  MemberStatus,
+  MembershipStatus,
+  Prisma,
+  VerificationStatus,
+} from '@prisma/client';
 import { prisma } from '../../config/database';
 import { env } from '../../config/env';
 import type {
   DuePaymentsQuery,
+  InactiveMembersQuery,
   ListAutomationLogsQuery,
   SaveAutomationLogsInput,
 } from './automation.schema';
@@ -507,6 +514,183 @@ export class AutomationService {
         adminPaymentsUrl,
         stalePending,
         overdueDue,
+      },
+    };
+  }
+
+  static async getInactiveMembers(query: InactiveMembersQuery) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const now = new Date();
+    const todayDhaka = getDhakaTodayStartUtc();
+    const todayStr = todayDhaka.toISOString().slice(0, 10);
+    const inactiveCutoff = new Date(todayDhaka.getTime() - query.days * DAY_MS);
+    const cooldownCutoff = new Date(now.getTime() - query.cooldownDays * DAY_MS);
+
+    const [members, ownerEmail] = await Promise.all([
+      prisma.member.findMany({
+        where: {
+          archivedAt: null,
+          status: { in: [MemberStatus.ACTIVE, MemberStatus.EXPIRED] },
+          OR: [
+            { lastCheckInAt: { lte: inactiveCutoff } },
+            { lastCheckInAt: null, joiningDate: { lte: inactiveCutoff } },
+          ],
+        },
+        select: {
+          id: true,
+          memberCode: true,
+          fullName: true,
+          email: true,
+          phone: true,
+          status: true,
+          joiningDate: true,
+          lastCheckInAt: true,
+          trainer: {
+            select: {
+              user: { select: { fullName: true } },
+            },
+          },
+          memberships: {
+            orderBy: { expiryDate: 'desc' },
+            take: 1,
+            select: {
+              status: true,
+              plan: { select: { name: true } },
+            },
+          },
+          freezeRequests: {
+            where: {
+              status: FreezeStatus.APPROVED,
+              startDate: { lte: todayDhaka },
+              endDate: { gte: todayDhaka },
+            },
+            select: { id: true },
+            take: 1,
+          },
+        },
+      }),
+      resolveOwnerEmail(),
+    ]);
+
+    const candidates = members
+      .map((m) => {
+        const latestMembership = m.memberships[0];
+        if (latestMembership && latestMembership.status === MembershipStatus.CANCELLED) {
+          return null;
+        }
+        if (m.freezeRequests.length > 0) {
+          return null;
+        }
+
+        const refDate = m.lastCheckInAt ?? m.joiningDate;
+        const refDay = toDhakaDateKey(refDate);
+        const daysInactive = Math.round((todayDhaka.getTime() - refDay.getTime()) / DAY_MS);
+
+        if (daysInactive < query.days) return null;
+        if (m.status === MemberStatus.EXPIRED && (daysInactive < 30 || daysInactive > 90)) {
+          return null;
+        }
+
+        const bucket: 'GENTLE_7D' | 'CHECKIN_14D' | 'WINBACK_30D' =
+          daysInactive >= 30 ? 'WINBACK_30D' : daysInactive >= 14 ? 'CHECKIN_14D' : 'GENTLE_7D';
+
+        const actionUrl =
+          bucket === 'WINBACK_30D'
+            ? `${env.frontendUrl}/member/payments`
+            : bucket === 'CHECKIN_14D'
+              ? `${env.frontendUrl}/member/sessions`
+              : `${env.frontendUrl}/member/workout`;
+
+        const templateKey =
+          bucket === 'WINBACK_30D' ? 'MEMBER_WINBACK_V1' : 'MEMBER_INACTIVE_RECOVERY_V1';
+
+        return {
+          member: {
+            id: m.id,
+            memberCode: m.memberCode,
+            fullName: m.fullName,
+            email: m.email.trim().toLowerCase(),
+            phone: m.phone,
+            status: m.status,
+          },
+          trainerName: m.trainer?.user.fullName ?? null,
+          planName: latestMembership?.plan.name ?? null,
+          lastCheckInDate: m.lastCheckInAt ? refDay.toISOString().slice(0, 10) : null,
+          daysInactive,
+          inactivityBucket: bucket,
+          actionUrl,
+          dedupeKey: `WF05:INACTIVE:${bucket}:${m.id}:${todayStr}`,
+          templateKey,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    const memberIds = candidates.map((c) => c.member.id);
+    const ownerDigestDedupeKey = `WF05:OWNER_DIGEST:${todayStr}`;
+    const allDedupeKeys = [...candidates.map((c) => c.dedupeKey), ownerDigestDedupeKey];
+
+    const [recentCooldown, alreadySent] = await Promise.all([
+      memberIds.length > 0
+        ? prisma.notification.findMany({
+            where: {
+              memberId: { in: memberIds },
+              templateKey: { in: ['MEMBER_INACTIVE_RECOVERY_V1', 'MEMBER_WINBACK_V1'] },
+              status: 'SENT',
+              sentAt: { gte: cooldownCutoff },
+            },
+            select: { memberId: true },
+          })
+        : [],
+      prisma.notification.findMany({
+        where: {
+          dedupeKey: { in: allDedupeKeys },
+          status: 'SENT',
+        },
+        select: { dedupeKey: true },
+      }),
+    ]);
+
+    const cooldownSet = new Set(recentCooldown.map((n) => n.memberId).filter(Boolean));
+    const sentSet = new Set(alreadySent.map((n) => n.dedupeKey));
+
+    const items = candidates.filter(
+      (c) =>
+        emailRegex.test(c.member.email) &&
+        !cooldownSet.has(c.member.id) &&
+        !sentSet.has(c.dedupeKey)
+    );
+
+    const highRiskMembers = candidates
+      .filter(
+        (c) => c.member.status === MemberStatus.ACTIVE && c.daysInactive >= query.ownerAlertDays
+      )
+      .sort((a, b) => b.daysInactive - a.daysInactive)
+      .slice(0, 25)
+      .map((c) => ({
+        memberCode: c.member.memberCode,
+        fullName: c.member.fullName,
+        phone: c.member.phone,
+        trainerName: c.trainerName,
+        daysInactive: c.daysInactive,
+        lastCheckInDate: c.lastCheckInDate,
+      }));
+
+    const shouldSendOwnerDigest =
+      !sentSet.has(ownerDigestDedupeKey) &&
+      Boolean(ownerEmail && emailRegex.test(ownerEmail)) &&
+      highRiskMembers.length > 0;
+
+    return {
+      date: todayStr,
+      ownerEmail,
+      items,
+      ownerDigest: {
+        shouldSend: shouldSendOwnerDigest,
+        dedupeKey: ownerDigestDedupeKey,
+        templateKey: 'OWNER_INACTIVE_DIGEST_V1',
+        highRiskCount: highRiskMembers.length,
+        adminMembersUrl: `${env.frontendUrl}/admin/members`,
+        highRiskMembers,
       },
     };
   }

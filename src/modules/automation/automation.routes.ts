@@ -8,6 +8,7 @@ import {
   checkDedupeQuerySchema,
   duePaymentsQuerySchema,
   expiringMembersQuerySchema,
+  inactiveMembersQuerySchema,
   listAutomationLogsQuerySchema,
   saveAutomationLogsSchema,
 } from './automation.schema';
@@ -39,6 +40,12 @@ router.get(
   authenticateN8n,
   validate({ query: duePaymentsQuerySchema }),
   AutomationController.duePayments
+);
+router.get(
+  '/inactive-members',
+  authenticateN8n,
+  validate({ query: inactiveMembersQuerySchema }),
+  AutomationController.inactiveMembers
 );
 
 // Owner-only dashboard log viewer
