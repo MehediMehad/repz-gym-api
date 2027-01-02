@@ -1,7 +1,11 @@
 import { MembershipStatus, Prisma, VerificationStatus } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { env } from '../../config/env';
-import type { ListAutomationLogsQuery, SaveAutomationLogsInput } from './automation.schema';
+import type {
+  DuePaymentsQuery,
+  ListAutomationLogsQuery,
+  SaveAutomationLogsInput,
+} from './automation.schema';
 import { resolveOwnerEmail } from './n8n.webhook';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -241,6 +245,269 @@ export class AutomationService {
       date: todayDhaka.toISOString().slice(0, 10),
       ownerEmail,
       items,
+    };
+  }
+
+  static async getDuePayments(query: DuePaymentsQuery) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const now = new Date();
+    const todayDhaka = getDhakaTodayStartUtc();
+    const todayStr = todayDhaka.toISOString().slice(0, 10);
+    const pendingCutoff = new Date(now.getTime() - query.pendingHours * 60 * 60 * 1000);
+    const rejectedCutoff = new Date(now.getTime() - query.rejectedDays * DAY_MS);
+
+    const [activeMemberships, rejectedPayments, stalePendingPayments, ownerEmail] =
+      await Promise.all([
+        prisma.membership.findMany({
+          where: {
+            status: { in: [MembershipStatus.ACTIVE, MembershipStatus.PENDING] },
+          },
+          select: {
+            id: true,
+            startDate: true,
+            priceSnapshot: true,
+            amountPaid: true,
+            plan: { select: { name: true } },
+            member: {
+              select: {
+                id: true,
+                memberCode: true,
+                fullName: true,
+                email: true,
+                payments: {
+                  where: { verificationStatus: VerificationStatus.PENDING_VERIFICATION },
+                  select: { id: true },
+                  take: 1,
+                },
+              },
+            },
+          },
+        }),
+        prisma.payment.findMany({
+          where: {
+            verificationStatus: VerificationStatus.REJECTED,
+            verifiedAt: { gte: rejectedCutoff },
+          },
+          select: {
+            id: true,
+            amount: true,
+            paymentMethod: true,
+            trxId: true,
+            rejectionReason: true,
+            createdAt: true,
+            verifiedAt: true,
+            membership: {
+              select: {
+                plan: { select: { name: true } },
+                priceSnapshot: true,
+                amountPaid: true,
+              },
+            },
+            member: {
+              select: {
+                id: true,
+                memberCode: true,
+                fullName: true,
+                email: true,
+                payments: {
+                  where: {
+                    verificationStatus: {
+                      in: [VerificationStatus.PENDING_VERIFICATION, VerificationStatus.CONFIRMED],
+                    },
+                  },
+                  select: { createdAt: true },
+                  orderBy: { createdAt: 'desc' },
+                  take: 1,
+                },
+              },
+            },
+          },
+        }),
+        prisma.payment.findMany({
+          where: {
+            verificationStatus: VerificationStatus.PENDING_VERIFICATION,
+            createdAt: { lte: pendingCutoff },
+          },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            amount: true,
+            paymentMethod: true,
+            trxId: true,
+            createdAt: true,
+            member: {
+              select: {
+                memberCode: true,
+                fullName: true,
+              },
+            },
+          },
+        }),
+        resolveOwnerEmail(),
+      ]);
+
+    const memberCandidates: Array<{
+      type: 'PARTIAL_DUE' | 'REJECTED_UNRESOLVED';
+      referenceId: string;
+      member: { id: string; memberCode: string; fullName: string; email: string };
+      planName: string;
+      priceSnapshot: number;
+      amountPaid: number;
+      dueAmount: number;
+      daysPending: number;
+      rejectionReason: string | null;
+      trxId: string | null;
+      paymentMethod: string | null;
+      actionUrl: string;
+      dedupeKey: string;
+      templateKey: string;
+    }> = [];
+
+    const overdueDue: Array<{
+      membershipId: string;
+      memberName: string;
+      memberCode: string;
+      planName: string;
+      dueAmount: number;
+      daysPending: number;
+    }> = [];
+
+    const actionUrl = `${env.frontendUrl}/member/payments`;
+    const adminPaymentsUrl = `${env.frontendUrl}/admin/payments`;
+
+    for (const m of activeMemberships) {
+      const priceSnapshot = Number(m.priceSnapshot);
+      const amountPaid = Number(m.amountPaid);
+      const dueAmount = Number((priceSnapshot - amountPaid).toFixed(2));
+      if (dueAmount <= 0) continue;
+      if (m.member.payments.length > 0) continue;
+
+      const startDay = toDhakaDateKey(m.startDate);
+      const daysPending = Math.max(
+        0,
+        Math.round((todayDhaka.getTime() - startDay.getTime()) / DAY_MS)
+      );
+
+      if (daysPending >= query.dueOverdueDays) {
+        overdueDue.push({
+          membershipId: m.id,
+          memberName: m.member.fullName,
+          memberCode: m.member.memberCode,
+          planName: m.plan.name,
+          dueAmount,
+          daysPending,
+        });
+      }
+
+      if (!emailRegex.test(m.member.email.trim())) continue;
+
+      memberCandidates.push({
+        type: 'PARTIAL_DUE',
+        referenceId: m.id,
+        member: {
+          id: m.member.id,
+          memberCode: m.member.memberCode,
+          fullName: m.member.fullName,
+          email: m.member.email.trim().toLowerCase(),
+        },
+        planName: m.plan.name,
+        priceSnapshot,
+        amountPaid,
+        dueAmount,
+        daysPending,
+        rejectionReason: null,
+        trxId: null,
+        paymentMethod: null,
+        actionUrl,
+        dedupeKey: `WF04:PARTIAL_DUE:${m.id}:${todayStr}`,
+        templateKey: 'MEMBER_PARTIAL_DUE_REMINDER_V1',
+      });
+    }
+
+    for (const p of rejectedPayments) {
+      const latestOther = p.member.payments[0];
+      if (latestOther && latestOther.createdAt.getTime() > p.createdAt.getTime()) continue;
+      if (!emailRegex.test(p.member.email.trim())) continue;
+
+      const refDate = p.verifiedAt ?? p.createdAt;
+      const daysPending = Math.max(
+        1,
+        Math.round((todayDhaka.getTime() - toDhakaDateKey(refDate).getTime()) / DAY_MS)
+      );
+      const amount = Number(p.amount);
+
+      memberCandidates.push({
+        type: 'REJECTED_UNRESOLVED',
+        referenceId: p.id,
+        member: {
+          id: p.member.id,
+          memberCode: p.member.memberCode,
+          fullName: p.member.fullName,
+          email: p.member.email.trim().toLowerCase(),
+        },
+        planName: p.membership?.plan.name ?? 'Membership',
+        priceSnapshot: Number(p.membership?.priceSnapshot ?? amount),
+        amountPaid: Number(p.membership?.amountPaid ?? 0),
+        dueAmount: amount,
+        daysPending,
+        rejectionReason: p.rejectionReason ?? 'Transaction could not be verified.',
+        trxId: p.trxId ?? null,
+        paymentMethod: p.paymentMethod,
+        actionUrl,
+        dedupeKey: `WF04:REJECTED_PAY:${p.id}:${todayStr}`,
+        templateKey: 'MEMBER_REJECTED_PAYMENT_REMINDER_V1',
+      });
+    }
+
+    const stalePending = stalePendingPayments.map((p) => ({
+      paymentId: p.id,
+      memberName: p.member.fullName,
+      memberCode: p.member.memberCode,
+      amount: Number(p.amount),
+      method: p.paymentMethod,
+      trxId: p.trxId ?? '—',
+      hoursPending: Math.floor((now.getTime() - p.createdAt.getTime()) / (60 * 60 * 1000)),
+    }));
+
+    const ownerDigestDedupeKey = `WF04:OWNER_DIGEST:${todayStr}`;
+    const allDedupeKeys = [...memberCandidates.map((c) => c.dedupeKey), ownerDigestDedupeKey];
+
+    const alreadySent =
+      allDedupeKeys.length > 0
+        ? await prisma.notification.findMany({
+            where: {
+              dedupeKey: { in: allDedupeKeys },
+              status: 'SENT',
+            },
+            select: { dedupeKey: true },
+          })
+        : [];
+    const sentSet = new Set(alreadySent.map((n) => n.dedupeKey));
+
+    const memberReminders = memberCandidates.filter((c) => !sentSet.has(c.dedupeKey));
+    const totalDueAmount = Number(
+      overdueDue.reduce((sum, item) => sum + item.dueAmount, 0).toFixed(2)
+    );
+    const shouldSendOwnerDigest =
+      !sentSet.has(ownerDigestDedupeKey) &&
+      Boolean(ownerEmail && emailRegex.test(ownerEmail)) &&
+      (stalePending.length > 0 || overdueDue.length > 0);
+
+    return {
+      date: todayStr,
+      ownerEmail,
+      memberReminders,
+      ownerDigest: {
+        shouldSend: shouldSendOwnerDigest,
+        dedupeKey: ownerDigestDedupeKey,
+        templateKey: 'OWNER_DUE_PAYMENT_DIGEST_V1',
+        stalePendingCount: stalePending.length,
+        overdueDueCount: overdueDue.length,
+        totalDueAmount,
+        adminPaymentsUrl,
+        stalePending,
+        overdueDue,
+      },
     };
   }
 }

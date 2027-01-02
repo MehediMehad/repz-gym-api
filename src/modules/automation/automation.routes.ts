@@ -6,6 +6,7 @@ import { validate } from '../../middlewares/validate';
 import { AutomationController } from './automation.controller';
 import {
   checkDedupeQuerySchema,
+  duePaymentsQuerySchema,
   expiringMembersQuerySchema,
   listAutomationLogsQuerySchema,
   saveAutomationLogsSchema,
@@ -32,6 +33,12 @@ router.get(
   authenticateN8n,
   validate({ query: expiringMembersQuerySchema }),
   AutomationController.expiringMembers
+);
+router.get(
+  '/due-payments',
+  authenticateN8n,
+  validate({ query: duePaymentsQuerySchema }),
+  AutomationController.duePayments
 );
 
 // Owner-only dashboard log viewer

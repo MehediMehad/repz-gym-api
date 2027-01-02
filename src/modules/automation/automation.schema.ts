@@ -9,6 +9,12 @@ export const expiringMembersQuerySchema = z.object({
   offsets: z.string().trim().max(100).optional(),
 });
 
+export const duePaymentsQuerySchema = z.object({
+  pendingHours: z.coerce.number().int().min(1).max(168).default(24),
+  rejectedDays: z.coerce.number().int().min(1).max(30).default(7),
+  dueOverdueDays: z.coerce.number().int().min(1).max(60).default(7),
+});
+
 export const listAutomationLogsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -43,3 +49,4 @@ export const saveAutomationLogsSchema = z.object({
 
 export type SaveAutomationLogsInput = z.infer<typeof saveAutomationLogsSchema>;
 export type ListAutomationLogsQuery = z.infer<typeof listAutomationLogsQuerySchema>;
+export type DuePaymentsQuery = z.infer<typeof duePaymentsQuerySchema>;

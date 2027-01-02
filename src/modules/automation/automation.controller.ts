@@ -1,7 +1,11 @@
 import type { Request, Response } from 'express';
 import { ApiResponse } from '../../utils/ApiResponse';
 import { asyncHandler } from '../../utils/asyncHandler';
-import type { ListAutomationLogsQuery, SaveAutomationLogsInput } from './automation.schema';
+import type {
+  DuePaymentsQuery,
+  ListAutomationLogsQuery,
+  SaveAutomationLogsInput,
+} from './automation.schema';
 import { AutomationService } from './automation.service';
 
 export class AutomationController {
@@ -27,5 +31,11 @@ export class AutomationController {
     const offsets = typeof req.query.offsets === 'string' ? req.query.offsets : undefined;
     const data = await AutomationService.getExpiringMembers(offsets);
     ApiResponse.success(res, data, 'Expiring memberships fetched.');
+  });
+
+  static duePayments = asyncHandler(async (req: Request, res: Response) => {
+    const query = req.query as unknown as DuePaymentsQuery;
+    const data = await AutomationService.getDuePayments(query);
+    ApiResponse.success(res, data, 'Due and pending payment reminders fetched.');
   });
 }
