@@ -14,7 +14,11 @@ import { generateReceiptNumber } from '../../utils/codes';
 import { generateTemporaryPassword, hashPassword } from '../../utils/password';
 import { normalizeBdPhone, normalizeTrxId } from '../../utils/phone';
 import { AuditService } from '../audit/audit.service';
-import { emitPaymentSubmitted, resolveOwnerEmail } from '../automation/n8n.webhook';
+import {
+  emitPaymentSubmitted,
+  emitPaymentVerified,
+  resolveOwnerEmail,
+} from '../automation/n8n.webhook';
 import type { ManualPaymentInput } from './payments.schema';
 
 export interface ListPaymentsParams {
@@ -42,11 +46,19 @@ function serializePayment(p: {
   receiptNumber: string | null;
   note: string | null;
   createdAt: Date;
-  member: { id: string; memberCode: string; fullName: string; phone: string; status: MemberStatus };
+  member: {
+    id: string;
+    memberCode: string;
+    fullName: string;
+    phone: string;
+    email: string;
+    status: MemberStatus;
+  };
   membership: {
     id: string;
     priceSnapshot: Prisma.Decimal;
     amountPaid: Prisma.Decimal;
+    expiryDate: Date;
     status: MembershipStatus;
     plan: { name: string; durationDays: number };
   } | null;
@@ -91,6 +103,7 @@ const paymentInclude = {
       memberCode: true,
       fullName: true,
       phone: true,
+      email: true,
       status: true,
     },
   },
@@ -99,6 +112,7 @@ const paymentInclude = {
       id: true,
       priceSnapshot: true,
       amountPaid: true,
+      expiryDate: true,
       status: true,
       plan: { select: { name: true, durationDays: true } },
     },
@@ -444,6 +458,33 @@ export class PaymentsService {
       userAgent: meta.userAgent,
     });
 
+    const ownerEmail = await resolveOwnerEmail();
+    emitPaymentVerified({
+      eventType: 'payment.confirmed',
+      payment: {
+        id: updated.id,
+        receiptNumber: updated.receiptNumber,
+        method: updated.paymentMethod,
+        amount: Number(updated.amount),
+        trxId: updated.trxId,
+        rejectionReason: null,
+      },
+      member: {
+        id: updated.member.id,
+        memberCode: updated.member.memberCode,
+        fullName: updated.member.fullName,
+        email: updated.member.email,
+      },
+      membership: {
+        planName: updated.membership?.plan.name ?? '—',
+        expiryDate: updated.membership
+          ? updated.membership.expiryDate.toISOString().slice(0, 10)
+          : null,
+      },
+      portalAccountCreated: Boolean(portalCredentials),
+      ownerEmail,
+    });
+
     return {
       payment: serializePayment(updated),
       portalCredentials,
@@ -503,6 +544,33 @@ export class PaymentsService {
       },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
+    });
+
+    const ownerEmail = await resolveOwnerEmail();
+    emitPaymentVerified({
+      eventType: 'payment.rejected',
+      payment: {
+        id: updated.id,
+        receiptNumber: null,
+        method: updated.paymentMethod,
+        amount: Number(updated.amount),
+        trxId: updated.trxId,
+        rejectionReason: reason,
+      },
+      member: {
+        id: updated.member.id,
+        memberCode: updated.member.memberCode,
+        fullName: updated.member.fullName,
+        email: updated.member.email,
+      },
+      membership: {
+        planName: updated.membership?.plan.name ?? '—',
+        expiryDate: updated.membership
+          ? updated.membership.expiryDate.toISOString().slice(0, 10)
+          : null,
+      },
+      portalAccountCreated: false,
+      ownerEmail,
     });
 
     return serializePayment(updated);

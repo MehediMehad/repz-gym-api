@@ -146,3 +146,49 @@ export function emitPaymentSubmitted(input: PaymentSubmittedEventInput): void {
     },
   });
 }
+
+export interface PaymentVerifiedEventInput {
+  eventType: 'payment.confirmed' | 'payment.rejected';
+  payment: {
+    id: string;
+    receiptNumber: string | null;
+    method: string;
+    amount: number;
+    trxId: string | null;
+    rejectionReason: string | null;
+  };
+  member: {
+    id: string;
+    memberCode: string;
+    fullName: string;
+    email: string;
+  };
+  membership: {
+    planName: string;
+    expiryDate: string | null;
+  };
+  portalAccountCreated: boolean;
+  ownerEmail: string | null;
+}
+
+export function emitPaymentVerified(input: PaymentVerifiedEventInput): void {
+  const prefix = input.eventType === 'payment.confirmed' ? 'evt_pay_conf' : 'evt_pay_rej';
+  triggerN8nWebhook('repz/payment-verified', {
+    eventId: `${prefix}_${input.payment.id}`,
+    eventType: input.eventType,
+    occurredAt: new Date().toISOString(),
+    data: {
+      payment: input.payment,
+      member: input.member,
+      membership: input.membership,
+      portalAccountCreated: input.portalAccountCreated,
+      portalUrl: `${env.frontendUrl}/login`,
+      receiptUrl: `${env.frontendUrl}/member/payments/${input.payment.id}/receipt`,
+      renewUrl: `${env.frontendUrl}/member/payments`,
+      gym: {
+        name: 'Repz Gym',
+        ownerEmail: input.ownerEmail,
+      },
+    },
+  });
+}
