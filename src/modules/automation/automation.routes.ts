@@ -6,6 +6,7 @@ import { validate } from '../../middlewares/validate';
 import { AutomationController } from './automation.controller';
 import {
   checkDedupeQuerySchema,
+  expiringMembersQuerySchema,
   listAutomationLogsQuerySchema,
   saveAutomationLogsSchema,
 } from './automation.schema';
@@ -25,6 +26,12 @@ router.post(
   authenticateN8n,
   validate({ body: saveAutomationLogsSchema }),
   AutomationController.saveLogs
+);
+router.get(
+  '/expiring-members',
+  authenticateN8n,
+  validate({ query: expiringMembersQuerySchema }),
+  AutomationController.expiringMembers
 );
 
 // Owner-only dashboard log viewer

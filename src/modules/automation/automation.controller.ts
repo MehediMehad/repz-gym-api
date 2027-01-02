@@ -22,4 +22,10 @@ export class AutomationController {
     const data = await AutomationService.listLogs(query);
     ApiResponse.success(res, data, 'Automation logs fetched.');
   });
+
+  static expiringMembers = asyncHandler(async (req: Request, res: Response) => {
+    const offsets = typeof req.query.offsets === 'string' ? req.query.offsets : undefined;
+    const data = await AutomationService.getExpiringMembers(offsets);
+    ApiResponse.success(res, data, 'Expiring memberships fetched.');
+  });
 }

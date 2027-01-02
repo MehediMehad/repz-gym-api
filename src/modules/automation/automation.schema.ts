@@ -5,6 +5,10 @@ export const checkDedupeQuerySchema = z.object({
   dedupeKey: z.string().trim().min(1).max(200),
 });
 
+export const expiringMembersQuerySchema = z.object({
+  offsets: z.string().trim().max(100).optional(),
+});
+
 export const listAutomationLogsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
