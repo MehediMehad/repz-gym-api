@@ -18,6 +18,8 @@ const envSchema = z.object({
     .optional()
     .transform((v) => (v === undefined ? undefined : v === 'true')),
   COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).optional(),
+  N8N_API_SECRET: z.string().min(1).optional(),
+  N8N_WEBHOOK_BASE_URL: z.string().url().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -51,4 +53,8 @@ export const env = {
   jwtAccessSecret: parsed.data.JWT_ACCESS_SECRET ?? 'dev-only-change-jwt-access-secret-in-env',
   cookieSecure,
   cookieSameSite,
+  n8nApiSecret: parsed.data.N8N_API_SECRET ?? null,
+  n8nWebhookBaseUrl: parsed.data.N8N_WEBHOOK_BASE_URL
+    ? parsed.data.N8N_WEBHOOK_BASE_URL.replace(/\/+$/, '')
+    : null,
 } as const;

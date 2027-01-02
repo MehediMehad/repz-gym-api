@@ -4,6 +4,7 @@ import { AppError } from '../../utils/AppError';
 import { generateMemberCode, generateQrToken } from '../../utils/codes';
 import { generateTemporaryPassword, hashPassword } from '../../utils/password';
 import { AuditService } from '../audit/audit.service';
+import { resolveOwnerEmail, triggerN8nWebhook } from '../automation/n8n.webhook';
 import type { CreateMemberInput, UpdateMemberInput } from './members.schema';
 
 export interface ListMembersParams {
@@ -199,7 +200,7 @@ export class MembersService {
     meta: { ipAddress?: string | null; userAgent?: string | null }
   ) {
     const startDate = new Date();
-    const member = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const created = await tx.member.create({
         data: {
           memberCode: generateMemberCode(),
@@ -214,6 +215,7 @@ export class MembersService {
         },
       });
 
+      let selectedPlan: { name: string; durationDays: number; price: number } | null = null;
       if (input.planId) {
         const plan = await tx.membershipPlan.findFirst({
           where: { id: input.planId, isActive: true },
@@ -234,10 +236,17 @@ export class MembersService {
             status: MembershipStatus.PENDING,
           },
         });
+        selectedPlan = {
+          name: plan.name,
+          durationDays: plan.durationDays,
+          price: Number(plan.price),
+        };
       }
 
-      return created;
+      return { member: created, selectedPlan };
     });
+
+    const member = result.member;
 
     await AuditService.record({
       actorUserId: actor.id,
@@ -248,6 +257,36 @@ export class MembersService {
       metadata: { memberCode: member.memberCode, phone: member.phone },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
+    });
+
+    const ownerEmail = await resolveOwnerEmail();
+    triggerN8nWebhook('repz/member-registered', {
+      eventId: `evt_mem_reg_${member.id}`,
+      eventType: 'member.registered',
+      occurredAt: new Date().toISOString(),
+      source: 'ADMIN_PANEL',
+      data: {
+        member: {
+          id: member.id,
+          memberCode: member.memberCode,
+          fullName: member.fullName,
+          phone: member.phone,
+          email: member.email,
+          status: member.status,
+        },
+        plan: result.selectedPlan ?? {
+          name: 'Pending Selection',
+          durationDays: 0,
+          price: 0,
+        },
+        hasPendingPayment: false,
+        gym: {
+          name: 'Repz Gym',
+          ownerEmail,
+          portalUrl: 'https://repz-gym-web.vercel.app/login',
+          adminUrl: 'https://repz-gym-web.vercel.app/admin/members',
+        },
+      },
     });
 
     return member;

@@ -11,6 +11,7 @@ import { AppError } from '../../utils/AppError';
 import { generateMemberCode, generateQrToken } from '../../utils/codes';
 import { normalizeBdPhone, normalizeTrxId } from '../../utils/phone';
 import { AuditService } from '../audit/audit.service';
+import { resolveOwnerEmail, triggerN8nWebhook } from '../automation/n8n.webhook';
 import type { PublicJoinInput } from './public.schema';
 
 export class PublicService {
@@ -294,6 +295,36 @@ export class PublicService {
       },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
+    });
+
+    const ownerEmail = await resolveOwnerEmail();
+    triggerN8nWebhook('repz/member-registered', {
+      eventId: `evt_mem_reg_${result.member.id}`,
+      eventType: 'member.registered',
+      occurredAt: new Date().toISOString(),
+      source: 'PUBLIC_JOIN',
+      data: {
+        member: {
+          id: result.member.id,
+          memberCode: result.member.memberCode,
+          fullName: result.member.fullName,
+          phone: input.phone,
+          email: input.email,
+          status: result.member.status,
+        },
+        plan: {
+          name: plan.name,
+          durationDays: plan.durationDays,
+          price: Number(plan.price),
+        },
+        hasPendingPayment: Boolean(result.paymentSummary),
+        gym: {
+          name: 'Repz Gym',
+          ownerEmail,
+          portalUrl: 'https://repz-gym-web.vercel.app/login',
+          adminUrl: 'https://repz-gym-web.vercel.app/admin/members',
+        },
+      },
     });
 
     return {

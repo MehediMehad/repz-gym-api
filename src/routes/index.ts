@@ -4,6 +4,7 @@ import { announcementsRoutes } from '../modules/announcements/announcements.rout
 import { attendanceRoutes } from '../modules/attendance/attendance.routes';
 import { auditRoutes } from '../modules/audit/audit.routes';
 import { authRoutes } from '../modules/auth/auth.routes';
+import { automationRoutes } from '../modules/automation/automation.routes';
 import { dietsRoutes } from '../modules/diets/diets.routes';
 import { expensesRoutes } from '../modules/expenses/expenses.routes';
 import { freezeRoutes } from '../modules/freeze/freeze.routes';
@@ -50,5 +51,6 @@ router.use('/trainer', trainerPortalRoutes);
 router.use('/member', memberPortalRoutes);
 router.use('/member-expenses', memberExpensesRoutes);
 router.use('/audit-logs', auditRoutes);
+router.use('/automation', automationRoutes);
 
 export const apiRoutes = router;
