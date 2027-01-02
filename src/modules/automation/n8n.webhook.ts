@@ -29,6 +29,12 @@ export async function resolveOwnerEmail(): Promise<string | null> {
  */
 export function triggerN8nWebhook(path: string, payload: Record<string, unknown>): void {
   if (!env.n8nWebhookBaseUrl || !env.n8nApiSecret) {
+    logger.warn('n8n webhook skipped: missing webhook env vars', {
+      path,
+      eventType: payload.eventType,
+      hasBaseUrl: Boolean(env.n8nWebhookBaseUrl),
+      hasSecret: Boolean(env.n8nApiSecret),
+    });
     return;
   }
 
@@ -53,6 +59,12 @@ export function triggerN8nWebhook(path: string, payload: Record<string, unknown>
 
       if (!response.ok) {
         logger.warn('n8n webhook returned non-2xx status', {
+          url,
+          status: response.status,
+          eventType: payload.eventType,
+        });
+      } else {
+        logger.info('n8n webhook dispatched', {
           url,
           status: response.status,
           eventType: payload.eventType,
