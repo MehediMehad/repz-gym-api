@@ -14,6 +14,7 @@ import { generateReceiptNumber } from '../../utils/codes';
 import { generateTemporaryPassword, hashPassword } from '../../utils/password';
 import { normalizeBdPhone, normalizeTrxId } from '../../utils/phone';
 import { AuditService } from '../audit/audit.service';
+import { resolveOwnerEmail, triggerN8nWebhook } from '../automation/n8n.webhook';
 import type { ManualPaymentInput } from './payments.schema';
 
 export interface ListPaymentsParams {
@@ -241,6 +242,39 @@ export class PaymentsService {
       },
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,
+    });
+
+    const ownerEmail = await resolveOwnerEmail();
+    triggerN8nWebhook('repz/member-events', {
+      eventId: `evt_pay_sub_${payment.id}`,
+      eventType: 'payment.submitted',
+      occurredAt: new Date().toISOString(),
+      source: 'ADMIN_MANUAL',
+      data: {
+        payment: {
+          id: payment.id,
+          method: payment.paymentMethod,
+          senderNumber: payment.senderNumber,
+          receiverNumber: payment.receiverNumber,
+          amount: Number(payment.amount),
+          trxId: payment.trxId,
+          note: payment.note,
+        },
+        member: {
+          id: payment.member.id,
+          memberCode: payment.member.memberCode,
+          fullName: payment.member.fullName,
+          phone: payment.member.phone,
+        },
+        plan: {
+          name: payment.membership?.plan.name ?? '—',
+        },
+        gym: {
+          name: 'Repz Gym',
+          ownerEmail,
+          paymentsUrl: 'https://repz-gym-web.vercel.app/admin/payments',
+        },
+      },
     });
 
     return serializePayment(payment);

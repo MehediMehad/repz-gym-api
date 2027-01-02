@@ -260,7 +260,7 @@ export class MembersService {
     });
 
     const ownerEmail = await resolveOwnerEmail();
-    triggerN8nWebhook('repz/member-registered', {
+    triggerN8nWebhook('repz/member-events', {
       eventId: `evt_mem_reg_${member.id}`,
       eventType: 'member.registered',
       occurredAt: new Date().toISOString(),

@@ -244,7 +244,10 @@ export class PublicService {
       });
 
       let paymentSummary: {
+        id: string;
         method: PaymentMethod;
+        senderNumber: string | null;
+        receiverNumber: string | null;
         amount: number;
         trxId: string | null;
         verificationStatus: VerificationStatus;
@@ -266,7 +269,10 @@ export class PublicService {
             note: input.note ?? null,
           },
           select: {
+            id: true,
             paymentMethod: true,
+            senderNumber: true,
+            receiverNumber: true,
             amount: true,
             trxId: true,
             verificationStatus: true,
@@ -274,7 +280,10 @@ export class PublicService {
         });
 
         paymentSummary = {
+          id: payment.id,
           method: payment.paymentMethod,
+          senderNumber: payment.senderNumber,
+          receiverNumber: payment.receiverNumber,
           amount: Number(payment.amount),
           trxId: payment.trxId,
           verificationStatus: payment.verificationStatus,
@@ -298,7 +307,7 @@ export class PublicService {
     });
 
     const ownerEmail = await resolveOwnerEmail();
-    triggerN8nWebhook('repz/member-registered', {
+    triggerN8nWebhook('repz/member-events', {
       eventId: `evt_mem_reg_${result.member.id}`,
       eventType: 'member.registered',
       occurredAt: new Date().toISOString(),
@@ -326,6 +335,40 @@ export class PublicService {
         },
       },
     });
+
+    if (result.paymentSummary) {
+      triggerN8nWebhook('repz/member-events', {
+        eventId: `evt_pay_sub_${result.paymentSummary.id}`,
+        eventType: 'payment.submitted',
+        occurredAt: new Date().toISOString(),
+        source: 'PUBLIC_JOIN',
+        data: {
+          payment: {
+            id: result.paymentSummary.id,
+            method: result.paymentSummary.method,
+            senderNumber: result.paymentSummary.senderNumber,
+            receiverNumber: result.paymentSummary.receiverNumber,
+            amount: result.paymentSummary.amount,
+            trxId: result.paymentSummary.trxId,
+            note: input.note ?? null,
+          },
+          member: {
+            id: result.member.id,
+            memberCode: result.member.memberCode,
+            fullName: result.member.fullName,
+            phone: input.phone,
+          },
+          plan: {
+            name: plan.name,
+          },
+          gym: {
+            name: 'Repz Gym',
+            ownerEmail,
+            paymentsUrl: 'https://repz-gym-web.vercel.app/admin/payments',
+          },
+        },
+      });
+    }
 
     return {
       memberCode: result.member.memberCode,

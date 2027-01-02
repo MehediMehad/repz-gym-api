@@ -9,6 +9,7 @@ import { prisma } from '../../config/database';
 import { AppError } from '../../utils/AppError';
 import { formatDateOnly } from '../../utils/date';
 import { AuditService } from '../audit/audit.service';
+import { resolveOwnerEmail, triggerN8nWebhook } from '../automation/n8n.webhook';
 import type { MemberProfileUpdateInput, MemberRenewInput } from './member-portal.schema';
 
 export class MemberPortalService {
@@ -320,6 +321,39 @@ export class MemberPortalService {
         method: input.paymentMethod,
         amount: input.amount,
         trxId: input.trxId,
+      },
+    });
+
+    const ownerEmail = await resolveOwnerEmail();
+    triggerN8nWebhook('repz/member-events', {
+      eventId: `evt_pay_sub_${payment.id}`,
+      eventType: 'payment.submitted',
+      occurredAt: new Date().toISOString(),
+      source: 'MEMBER_RENEWAL',
+      data: {
+        payment: {
+          id: payment.id,
+          method: payment.paymentMethod,
+          senderNumber: payment.senderNumber,
+          receiverNumber: payment.receiverNumber,
+          amount: Number(payment.amount),
+          trxId: payment.trxId,
+          note: payment.note,
+        },
+        member: {
+          id: member.id,
+          memberCode: member.memberCode,
+          fullName: member.fullName,
+          phone: member.phone,
+        },
+        plan: {
+          name: plan.name,
+        },
+        gym: {
+          name: 'Repz Gym',
+          ownerEmail,
+          paymentsUrl: 'https://repz-gym-web.vercel.app/admin/payments',
+        },
       },
     });
 
